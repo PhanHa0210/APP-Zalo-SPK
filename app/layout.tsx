@@ -38,6 +38,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="vi">
+      <head>
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180x180.png" />
+        <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+      </head>
       <body className={`${sans.variable} font-sans antialiased`}>{children}</body>
     </html>
   );
