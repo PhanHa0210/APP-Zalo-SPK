@@ -287,7 +287,7 @@ export function SendFlow() {
   return (
     <main
       className={`mx-auto min-h-dvh w-full max-w-[430px] px-4 pt-[max(1rem,env(safe-area-inset-top))] ${
-        typeof balance === "number" ? "pb-28" : "pb-8"
+        typeof balance === "number" ? "pb-[calc(9rem+env(safe-area-inset-bottom))]" : "pb-[max(2rem,env(safe-area-inset-bottom))]"
       }`}
     >
       <ClinicHeader />
@@ -594,7 +594,7 @@ function BalanceBar({ balance }: { balance: number | null | undefined }) {
     <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center">
       <div
         role={low ? "alert" : "status"}
-        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[max(0.75rem,env(safe-area-inset-bottom))] ${
+        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+1.25rem)] ${
           short || low ? "border-destructive/15 bg-[#fff6f7]" : "border-white bg-white/95"
         }`}
       >

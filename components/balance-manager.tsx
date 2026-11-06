@@ -71,7 +71,7 @@ export function BalanceManager() {
   }
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-[430px] px-4 pb-8 pt-[max(1rem,env(safe-area-inset-top))]">
+    <main className="mx-auto min-h-dvh w-full max-w-[430px] px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
       <ClinicHeader />
       <form className="space-y-4" onSubmit={save}>
         <h2 className="text-lg font-semibold">Số dư gửi tin</h2>

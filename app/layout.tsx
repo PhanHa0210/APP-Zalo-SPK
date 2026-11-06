@@ -13,17 +13,26 @@ export const metadata: Metadata = {
   description: "Phòng khám sản phụ khoa Màu Hồng",
   applicationName: "Màu Hồng",
   robots: { index: false, follow: false },
+  other: { "apple-mobile-web-app-capable": "yes" },
   appleWebApp: {
     capable: true,
     title: "Màu Hồng",
     statusBarStyle: "default",
+  },
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f4f4f5",
+  viewportFit: "cover",
+  themeColor: "#f6f8fb",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
