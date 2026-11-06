@@ -1,0 +1,23 @@
+---
+description: Luồng gửi tin ZBS và mã KH của phòng khám Màu Hồng
+alwaysApply: true
+---
+
+# Luồng phòng khám Màu Hồng
+
+Nguồn mẫu tin là `lib/templates.ts`. Màn xem trước và API gửi dùng chung file này.
+
+Lễ tân nhập SĐT trước. Có hồ sơ thì hiện tên và mã KH. Chưa có thì lưu tên, cấp mã, rồi mới chọn mẫu tin.
+
+- Chuẩn hóa SĐT ở `lib/phone.ts`: `84` + 9 số, đầu 3, 5, 7, 8 hoặc 9.
+- Khách chưa có thì lưu tên 1–30 ký tự. Mã KH do `next_customer_code()` trong `supabase/schema.sql` cấp, dạng `KH` + 5 số. Số đầu của app là `KH00126`. Sửa tên được sau khi lưu. Mã KH và số điện thoại không đổi.
+- Client không gửi `customer_code` hay `customer_name` khi gửi tin. `app/api/send/route.ts` đọc hai trường này từ bảng `customers`.
+- Gọi Zalo chỉ trong `lib/zalo.ts`. Token không xuống trình duyệt. Refresh token lưu một dòng `zalo_tokens` và chỉ dùng một lần.
+- Hai lối chọn tin: `662162` xác nhận quy định và `662160` xác nhận tư vấn xét nghiệm. Mẫu `662159` không hiện thẻ riêng.
+- Trong mẫu tư vấn chỉ tích một loại ở `CONSULTATION_TYPES`. Danh sách tách riêng NIPT, tiền sản giật, thai kỳ mẹ, nhiễm trùng và xét nghiệm, gửi mẫu `662160`. Tích `Xét Nghiệm Thai Kỳ Mẹ, Nhiễm Trùng` thì server gửi mẫu `662159`.
+- `notice_date` dạng `DD/MM/YYYY`. `tracking_id` tối đa 48 ký tự, chỉ chữ và số.
+- Màn gửi không hiện lịch sử. Tra cứu là lối riêng: nhập SĐT, xem lại nội dung đã lưu lúc gửi và trạng thái tới máy từ API status của Zalo.
+- Mở app nhập PIN 4 số một lần. Đóng tab thì nhập lại. Form gửi và tra cứu không có ô PIN.
+- Cron `0 17 * * *` làm mới token lúc 0 giờ Việt Nam. Gửi tin vẫn làm mới nếu token hết hạn. `/quan-ly` hiện hạn token, có nút làm mới ngay và ô dán cặp token khi refresh token chết.
+- `/quan-ly` nhập số tiền lần kiểm tra ZBS cuối. App lễ tân không có nút sang trang này. Số dư hiện ở thanh dưới. Mỗi tin Zalo nhận trừ 330₫, đã gồm thuế. Dưới 10.000₫ thì nhắc nạp. Dưới 330₫ thì không cho gửi.
+- Giao diện một cột, tối đa 430px. Component shadcn chỉ có Button, Input, Label, Card trong `components/ui`.
