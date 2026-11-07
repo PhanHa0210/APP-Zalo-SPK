@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/http";
+import { publicCustomerName } from "@/lib/templates";
 
 export type CustomerRow = {
   id: string;
@@ -10,7 +11,7 @@ export type CustomerRow = {
 
 export function toCustomer(row: CustomerRow) {
   return {
-    name: row.name,
+    name: publicCustomerName(row.name),
     customerCode: row.customer_code,
     phone: row.phone,
   };
@@ -33,7 +34,7 @@ export async function createCustomer(
 ) {
   const { data, error } = await supabase
     .from("customers")
-    .insert({ phone, name })
+    .insert({ phone, name: publicCustomerName(name) })
     .select("id, phone, name, customer_code")
     .single();
 
@@ -48,7 +49,7 @@ export async function createCustomer(
 export async function updateCustomerName(supabase: SupabaseClient, phone: string, name: string) {
   const { data, error } = await supabase
     .from("customers")
-    .update({ name })
+    .update({ name: publicCustomerName(name) })
     .eq("phone", phone)
     .select("id, phone, name, customer_code")
     .maybeSingle();

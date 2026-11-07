@@ -126,15 +126,21 @@ export function resolveTemplate(id: string, consultationType?: string) {
   return selected;
 }
 
+const CLINIC_NAME_MARK = /\(\s*(?:KO\s*)?ƯT\s*\)/g;
+
+export function publicCustomerName(name: string) {
+  return name.replace(CLINIC_NAME_MARK, " ").replace(/\s+/g, " ").trim();
+}
+
 export function fill(text: string, values: PreviewValues) {
   return text
-    .replaceAll("{customer_name}", values.customerName)
+    .replaceAll("{customer_name}", publicCustomerName(values.customerName))
     .replaceAll("{consultation_type}", values.consultationType ?? "");
 }
 
 export function templateData(template: Template, values: PreviewValues) {
   const data: Record<string, string> = {
-    customer_name: values.customerName,
+    customer_name: publicCustomerName(values.customerName),
     customer_code: values.customerCode,
     notice_date: values.noticeDate,
   };
