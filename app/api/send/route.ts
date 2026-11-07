@@ -4,7 +4,7 @@ import { AppError, jsonError, readJson, requireText } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
 import { getSupabase } from "@/lib/supabase";
 import { canAffordMessage } from "@/lib/money";
-import { getTemplate, isConsultationType, PREGNANCY_CONSULTATION, resolveTemplate, templateData } from "@/lib/templates";
+import { getTemplate, isConsultationSendLocked, isConsultationType, PREGNANCY_CONSULTATION, resolveTemplate, templateData } from "@/lib/templates";
 import { assertNoticeDate, assertPin } from "@/lib/validators";
 import {
   getAccessToken,
@@ -73,6 +73,9 @@ export async function POST(request: Request) {
     }
     const template = resolveTemplate(requested.id, rawConsultation);
     if (!template) throw new AppError("Mẫu tin không có trong ứng dụng", "VALIDATION", 400);
+    if (isConsultationSendLocked(requested.id) || isConsultationSendLocked(template.id)) {
+      throw new AppError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.", "VALIDATION", 400);
+    }
     const consultationType =
       template.id === "662160" || rawConsultation === PREGNANCY_CONSULTATION
         ? rawConsultation

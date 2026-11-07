@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
-import { CONSULTATION_TYPES, getTemplate, isConsultationType, resolveTemplate, sendableTemplates, type TemplateId } from "@/lib/templates";
+import { CONSULTATION_TYPES, getTemplate, isConsultationSendLocked, isConsultationType, resolveTemplate, sendableTemplates, type TemplateId } from "@/lib/templates";
 
 type Customer = {
   name: string;
@@ -232,11 +232,19 @@ export function SendFlow() {
       setError("Chọn loại tư vấn");
       return;
     }
+    if (selected && isConsultationSendLocked(selected.id)) {
+      setError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.");
+      return;
+    }
     setStep("confirm");
   }
 
   async function send() {
     if (!template || !customer) return;
+    if (isConsultationSendLocked(template.id) || (selected && isConsultationSendLocked(selected.id))) {
+      setError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.");
+      return;
+    }
     if (!canAffordMessage(balance)) {
       setError("Số dư không đủ một tin. Báo nạp tiền.");
       return;
@@ -443,25 +451,34 @@ export function SendFlow() {
           <p className="text-sm text-muted-foreground">
             Mỗi tin qua SĐT tính {formatVnd(MESSAGE_PRICE_VND)}, đã gồm thuế.
           </p>
-          {sendableTemplates().map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="flex w-full items-center gap-3 rounded-xl border border-black bg-white p-4 text-left shadow-sm touch-manipulation"
-              onClick={() => {
-                setTemplateId(item.id);
-                setConsultationType("");
-                setError("");
-                setStep("details");
-              }}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-base font-semibold">{item.title}</span>
-                <span className="mt-1 block text-sm text-muted-foreground">{item.purpose}</span>
-              </span>
-              <ChevronRight className="size-5 shrink-0" />
-            </button>
-          ))}
+          {sendableTemplates().map((item) => {
+            const locked = isConsultationSendLocked(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={locked}
+                className={`flex w-full items-center gap-3 rounded-xl border border-black bg-white p-4 text-left shadow-sm touch-manipulation ${
+                  locked ? "cursor-not-allowed opacity-60" : ""
+                }`}
+                onClick={() => {
+                  if (locked) return;
+                  setTemplateId(item.id);
+                  setConsultationType("");
+                  setError("");
+                  setStep("details");
+                }}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-semibold">{item.title}</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">
+                    {locked ? "Tạm khóa" : item.purpose}
+                  </span>
+                </span>
+                {locked ? null : <ChevronRight className="size-5 shrink-0" />}
+              </button>
+            );
+          })}
         </section>
       ) : null}
 

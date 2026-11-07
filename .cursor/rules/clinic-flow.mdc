@@ -13,7 +13,7 @@ Lễ tân nhập SĐT trước. Có hồ sơ thì hiện tên và mã KH. Chưa 
 - Khách chưa có thì lưu tên 1–30 ký tự. Mã KH do `next_customer_code()` trong `supabase/schema.sql` cấp, dạng `KH` + 5 số. Số đầu của app là `KH00126`. Sửa tên được sau khi lưu. Mã KH và số điện thoại không đổi.
 - Client không gửi `customer_code` hay `customer_name` khi gửi tin. `app/api/send/route.ts` đọc hai trường này từ bảng `customers`.
 - Gọi Zalo chỉ trong `lib/zalo.ts`. Token không xuống trình duyệt. Refresh token lưu một dòng `zalo_tokens` và chỉ dùng một lần.
-- Hai lối chọn tin: `662162` xác nhận quy định và `662160` xác nhận tư vấn xét nghiệm. Mẫu `662159` không hiện thẻ riêng.
+- Hai lối chọn tin: `662162` xác nhận quy định và `662160` xác nhận tư vấn xét nghiệm. Mẫu `662159` không hiện thẻ riêng. `CONSULTATION_SEND_LOCKED` trong `lib/templates.ts` đang khóa tạm thẻ tư vấn xét nghiệm và cả mẫu `662159`. Server từ chối gửi hai mẫu đó. Bỏ khóa bằng cách đặt cờ thành `false`.
 - Trong mẫu tư vấn chỉ tích một loại ở `CONSULTATION_TYPES`. Danh sách tách riêng NIPT, tiền sản giật, thai kỳ mẹ, nhiễm trùng và xét nghiệm, gửi mẫu `662160`. Tích `Xét Nghiệm Thai Kỳ Mẹ, Nhiễm Trùng` thì server gửi mẫu `662159`.
 - `notice_date` dạng `DD/MM/YYYY`. `tracking_id` tối đa 48 ký tự, chỉ chữ và số.
 - Màn gửi không hiện lịch sử. Tra cứu là lối riêng: nhập SĐT, xem lại nội dung đã lưu lúc gửi và trạng thái tới máy từ API status của Zalo.

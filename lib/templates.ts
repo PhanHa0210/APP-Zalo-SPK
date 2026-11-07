@@ -100,6 +100,12 @@ export function getTemplate(id: string) {
   return TEMPLATES.find((item) => item.id === id) ?? null;
 }
 
+export const CONSULTATION_SEND_LOCKED = true;
+
+export function isConsultationSendLocked(id: string) {
+  return CONSULTATION_SEND_LOCKED && (id === "662160" || id === "662159");
+}
+
 export function sendableTemplates() {
   return TEMPLATES.filter((item) => item.id !== "662159");
 }
