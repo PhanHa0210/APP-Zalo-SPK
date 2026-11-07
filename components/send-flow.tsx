@@ -357,12 +357,21 @@ export function SendFlow() {
               autoComplete="tel"
               placeholder="0912 345 678"
               value={phone}
+              disabled={loading}
               onChange={(event) => setPhone(event.target.value)}
             />
           </Field>
           <Button className="w-full" disabled={loading}>
             {loading ? "Đang tìm..." : "Tìm hồ sơ"}
           </Button>
+          {loading ? (
+            <div className="lookup-status space-y-2" role="status" aria-live="polite">
+              <div className="h-1 overflow-hidden rounded-full bg-primary/15">
+                <div className="lookup-bar h-full w-1/3 rounded-full bg-primary/70" />
+              </div>
+              <p className="text-sm text-muted-foreground">Đang lấy tên từ hồ sơ phòng khám...</p>
+            </div>
+          ) : null}
         </form>
       ) : null}
 

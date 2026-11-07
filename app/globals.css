@@ -42,6 +42,46 @@
     border-color: var(--border);
   }
 
+  @keyframes lookup-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes lookup-slide {
+    0% {
+      transform: translateX(-130%);
+    }
+    100% {
+      transform: translateX(390%);
+    }
+  }
+
+  .lookup-status {
+    animation: lookup-in 280ms ease-out;
+  }
+
+  .lookup-bar {
+    animation: lookup-slide 1.35s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lookup-status,
+    .lookup-bar {
+      animation: none;
+    }
+
+    .lookup-bar {
+      width: 100%;
+      opacity: 0.55;
+    }
+  }
+
   body {
     margin: 0;
     background:
