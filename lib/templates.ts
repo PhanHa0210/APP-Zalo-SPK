@@ -26,6 +26,15 @@ export const CONSULTATION_TYPES = [
 
 export type ConsultationType = (typeof CONSULTATION_TYPES)[number];
 
+export const CONSULTATION_LABELS: Record<ConsultationType, string> = {
+  "Xét Nghiệm NIPT": "NIPT",
+  "Xét Nghiệm Tiền Sản Giật": "Tiền sản giật",
+  "Xét Nghiệm Thai Kỳ Mẹ": "Thai kỳ mẹ",
+  "Xét Nghiệm Nhiễm Trùng": "Nhiễm trùng",
+  "Xét Nghiệm": "Xét nghiệm",
+  [PREGNANCY_CONSULTATION]: "Thai kỳ mẹ và nhiễm trùng",
+};
+
 const CONSULTATION_SET = new Set<string>(CONSULTATION_TYPES);
 
 export function isConsultationType(value: string): value is ConsultationType {
@@ -100,7 +109,7 @@ export function getTemplate(id: string) {
   return TEMPLATES.find((item) => item.id === id) ?? null;
 }
 
-export const CONSULTATION_SEND_LOCKED = true;
+export const CONSULTATION_SEND_LOCKED = false;
 
 export function isConsultationSendLocked(id: string) {
   return CONSULTATION_SEND_LOCKED && (id === "662160" || id === "662159");

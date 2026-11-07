@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
-import { CONSULTATION_TYPES, getTemplate, isConsultationSendLocked, isConsultationType, resolveTemplate, sendableTemplates, type TemplateId } from "@/lib/templates";
+import { CONSULTATION_LABELS, CONSULTATION_TYPES, getTemplate, isConsultationSendLocked, isConsultationType, PREGNANCY_CONSULTATION, resolveTemplate, sendableTemplates, type TemplateId } from "@/lib/templates";
 
 type Customer = {
   name: string;
@@ -470,6 +470,11 @@ export function SendFlow() {
                 }}
               >
                 <span className="min-w-0 flex-1">
+                  {item.needsConsultation ? (
+                    <span className="mb-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+                      Chọn loại xét nghiệm
+                    </span>
+                  ) : null}
                   <span className="block text-base font-semibold">{item.title}</span>
                   <span className="mt-1 block text-sm text-muted-foreground">
                     {locked ? "Tạm khóa" : item.purpose}
@@ -494,30 +499,50 @@ export function SendFlow() {
           />
           <CustomerCard customer={customer} onUpdated={setCustomer} />
           {selected.needsConsultation ? (
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">Loại tư vấn</legend>
-              <div className="space-y-2">
-                {CONSULTATION_TYPES.map((item) => {
-                  const selected = consultationType === item;
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium">Một loại trong tin</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {CONSULTATION_TYPES.filter((item) => item !== PREGNANCY_CONSULTATION).map((item) => {
+                  const checked = consultationType === item;
                   return (
-                    <label
+                    <button
                       key={item}
-                      className={`flex min-h-12 items-center gap-3 rounded-xl border bg-white px-3 text-base ${
-                        selected ? "border-primary ring-2 ring-primary" : "border-border"
-                      }`}
+                      type="button"
+                      aria-pressed={checked}
+                      className={`min-h-12 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
+                        item === "Xét Nghiệm" ? "col-span-2" : ""
+                      } ${checked ? "border-primary bg-primary text-white" : "border-black bg-white"}`}
+                      onClick={() => setConsultationType(item)}
                     >
-                      <input
-                        type="radio"
-                        name="consultation"
-                        value={item}
-                        checked={selected}
-                        onChange={() => setConsultationType(item)}
-                        className="size-5 accent-primary"
-                      />
-                      {item}
-                    </label>
+                      {CONSULTATION_LABELS[item]}
+                    </button>
                   );
                 })}
+              </div>
+              {consultationType && consultationType !== PREGNANCY_CONSULTATION ? (
+                <p className="text-sm text-muted-foreground">Khách thấy trong tin: {consultationType}</p>
+              ) : null}
+              <div className="space-y-2 border-t border-black/10 pt-3">
+                <p className="text-sm font-medium">Hoặc cả hai loại trong một tin</p>
+                <button
+                  type="button"
+                  aria-pressed={consultationType === PREGNANCY_CONSULTATION}
+                  className={`w-full rounded-xl border px-3 py-3 text-left touch-manipulation ${
+                    consultationType === PREGNANCY_CONSULTATION
+                      ? "border-primary bg-primary text-white"
+                      : "border-black bg-[#fff7f9]"
+                  }`}
+                  onClick={() => setConsultationType(PREGNANCY_CONSULTATION)}
+                >
+                  <span className="block text-base font-semibold">{CONSULTATION_LABELS[PREGNANCY_CONSULTATION]}</span>
+                  <span
+                    className={`mt-1 block text-sm ${
+                      consultationType === PREGNANCY_CONSULTATION ? "text-white/90" : "text-muted-foreground"
+                    }`}
+                  >
+                    Mẫu đã ghi sẵn cả hai, không điền tên từng loại.
+                  </span>
+                </button>
               </div>
             </fieldset>
           ) : null}
