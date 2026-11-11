@@ -11,6 +11,8 @@ import {
   isLabTestKey,
   labPendingMessage,
   labTemplateId,
+  LAB_LINE_LIMIT,
+  normalizeLabLines,
   orderedLabTests,
   PLAIN_LAB_TEMPLATE_ID,
   templateData,
@@ -58,6 +60,23 @@ async function logMessage(input: {
   }
 }
 
+function requireCustomLines(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 4) {
+    throw new AppError("Một tin nhận từ 1 đến 4 xét nghiệm", "VALIDATION", 400);
+  }
+  if (value.some((item) => typeof item !== "string")) {
+    throw new AppError("Nội dung xét nghiệm chưa đúng", "VALIDATION", 400);
+  }
+  const lines = normalizeLabLines(value);
+  if (lines.length === 0) {
+    throw new AppError("Nhập ít nhất một xét nghiệm", "VALIDATION", 400);
+  }
+  if (lines.some((line) => line.length > LAB_LINE_LIMIT)) {
+    throw new AppError("Mỗi xét nghiệm tối đa 30 ký tự", "VALIDATION", 400);
+  }
+  return lines;
+}
+
 function requireLabKeys(value: unknown): LabTestKey[] {
   if (!Array.isArray(value) || value.length === 0) {
     throw new AppError("Chọn ít nhất một xét nghiệm", "VALIDATION", 400);
@@ -96,8 +115,13 @@ export async function POST(request: Request) {
     }
     const noticeDate = assertNoticeDate(requireText(body.noticeDate, "Chọn ngày"));
     const plainLab = requested.needsConsultation && body.plainLab === true;
-    const labKeys = requested.needsConsultation && !plainLab ? requireLabKeys(body.labTests) : [];
-    const labLines = orderedLabTests(labKeys).map((item) => item.line);
+    const customLines =
+      requested.needsConsultation && !plainLab && Array.isArray(body.customLines)
+        ? requireCustomLines(body.customLines)
+        : [];
+    const labKeys =
+      requested.needsConsultation && !plainLab && customLines.length === 0 ? requireLabKeys(body.labTests) : [];
+    const labLines = customLines.length > 0 ? customLines : orderedLabTests(labKeys).map((item) => item.line);
     const template = plainLab
       ? getTemplate(PLAIN_LAB_TEMPLATE_ID)
       : requested.needsConsultation

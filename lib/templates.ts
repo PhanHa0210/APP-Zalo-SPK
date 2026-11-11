@@ -25,6 +25,17 @@ export const LAB_TESTS = [
 
 export type LabTestKey = (typeof LAB_TESTS)[number]["key"];
 
+export const LAB_LINE_LIMIT = 30;
+export const LAB_LINE_SLOTS = 4;
+
+export function emptyLabLines() {
+  return Array.from({ length: LAB_LINE_SLOTS }, () => "");
+}
+
+export function normalizeLabLines(values: readonly string[]) {
+  return values.map((line) => line.trim()).filter((line) => line.length > 0);
+}
+
 /** Mẫu chỉ gửi «Tích Xét Nghiệm», không có dòng xn. */
 export const PLAIN_LAB_TEMPLATE_ID = "665045" satisfies TemplateId;
 

@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
-import { getTemplate, isConsultationSendLocked, LAB_CONSULTATION_TYPE, LAB_TESTS, labPendingMessage, labTemplateId, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
+import { getTemplate, isConsultationSendLocked, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
 
 type Customer = {
   name: string;
@@ -69,6 +69,8 @@ export function SendFlow() {
   const [noticeDate, setNoticeDate] = useState("");
   const [labKeys, setLabKeys] = useState<LabTestKey[]>([]);
   const [plainLab, setPlainLab] = useState(false);
+  const [customLines, setCustomLines] = useState<string[]>(emptyLabLines);
+  const [customOpen, setCustomOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<SendResult | null>(null);
@@ -80,7 +82,9 @@ export function SendFlow() {
 
   const selected = templateId ? getTemplate(templateId) : null;
   const template = selected;
-  const labLines = orderedLabTests(labKeys).map((item) => item.line);
+  const typedLines = normalizeLabLines(customLines);
+  const usingCustom = typedLines.length > 0;
+  const labLines = usingCustom ? typedLines : orderedLabTests(labKeys).map((item) => item.line);
   const pendingLabMessage = selected?.needsConsultation && labLines.length > 0 && !labTemplateId(labLines.length)
     ? labPendingMessage(labLines.length)
     : "";
@@ -147,6 +151,11 @@ export function SendFlow() {
     setError(reason.message || "Có lỗi. Thử lại.");
   }
 
+  function clearCustom() {
+    setCustomLines(emptyLabLines());
+    setCustomOpen(false);
+  }
+
   function goHome() {
     setArea("home");
     setStep("phone");
@@ -157,6 +166,7 @@ export function SendFlow() {
     setTemplateId(null);
     setLabKeys([]);
     setPlainLab(false);
+    clearCustom();
     setResult(null);
     setError("");
     setHistory([]);
@@ -191,7 +201,8 @@ export function SendFlow() {
       }>("/api/customers/lookup", { pin, phone });
       setTemplateId(null);
       setLabKeys([]);
-    setPlainLab(false);
+      setPlainLab(false);
+      clearCustom();
       if (payload.found && payload.customer) {
         setCustomer(payload.customer);
         setExisted(true);
@@ -255,7 +266,7 @@ export function SendFlow() {
       return;
     }
     if (selected?.needsConsultation && !plainLab && labLines.length === 0) {
-      setError("Chọn ít nhất một xét nghiệm, hoặc bấm Đã tích XN");
+      setError("Chọn ít nhất một xét nghiệm, nhập XN khác, hoặc bấm Đã tích XN");
       return;
     }
     if (selected && isConsultationSendLocked(selected.id)) {
@@ -287,7 +298,11 @@ export function SendFlow() {
         phone,
         templateId: template.id,
         noticeDate: toNoticeDate(noticeDate),
-        labTests: selected?.needsConsultation && !plainLab ? orderedLabTests(labKeys).map((item) => item.key) : undefined,
+        labTests:
+          selected?.needsConsultation && !plainLab && !usingCustom
+            ? orderedLabTests(labKeys).map((item) => item.key)
+            : undefined,
+        customLines: selected?.needsConsultation && !plainLab && usingCustom ? typedLines : undefined,
         plainLab: selected?.needsConsultation ? plainLab : undefined,
       });
       setResult(payload);
@@ -307,6 +322,7 @@ export function SendFlow() {
     setCustomer(null);
     setLabKeys([]);
     setPlainLab(false);
+    clearCustom();
     setNoticeDate(todayInputValue());
     setResult(null);
     setError("");
@@ -510,7 +526,8 @@ export function SendFlow() {
                   if (locked) return;
                   setTemplateId(item.id);
                   setLabKeys([]);
-    setPlainLab(false);
+                  setPlainLab(false);
+                  clearCustom();
                   setError("");
                   setStep("details");
                 }}
@@ -544,6 +561,14 @@ export function SendFlow() {
             }}
           />
           <CustomerCard customer={customer} onUpdated={setCustomer} />
+          <Field label={selected.dateLabel} htmlFor="notice-date">
+            <Input
+              id="notice-date"
+              type="date"
+              value={noticeDate}
+              onChange={(event) => setNoticeDate(event.target.value)}
+            />
+          </Field>
           {selected.needsConsultation ? (
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium">Mỗi xét nghiệm một dòng</legend>
@@ -560,6 +585,7 @@ export function SendFlow() {
                       }`}
                       onClick={() => {
                         setPlainLab(false);
+                        clearCustom();
                         setLabKeys((current) =>
                           current.includes(item.key)
                             ? current.filter((key) => key !== item.key)
@@ -572,7 +598,7 @@ export function SendFlow() {
                   );
                 })}
               </div>
-              {labLines.length > 0 ? (
+              {usingCustom || plainLab ? null : labLines.length > 0 ? (
                 <div className="text-sm text-muted-foreground">
                   {labLines.map((line, index) => (
                     <p key={line}>
@@ -580,23 +606,69 @@ export function SendFlow() {
                     </p>
                   ))}
                 </div>
-              ) : plainLab ? null : (
+              ) : (
                 <p className="text-sm text-muted-foreground">Tích một hoặc nhiều loại. Mỗi loại một dòng trong tin.</p>
               )}
               <hr className="border-dashed border-black/35" />
+              <div className={`space-y-2 rounded-2xl border-2 px-3 py-3 ${plainLab ? "border-primary bg-primary/15" : "border-primary bg-[#fff1f5]"}`}>
+                <p className="text-center text-sm font-semibold leading-5 text-foreground">
+                  Không kèm tên từng xét nghiệm.
+                </p>
+                <button
+                  type="button"
+                  aria-pressed={plainLab}
+                  className={`flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-primary px-3 py-2 text-base font-bold leading-snug touch-manipulation ${
+                    plainLab ? "bg-primary text-white" : "bg-white text-primary"
+                  }`}
+                  onClick={() => {
+                    setLabKeys([]);
+                    setPlainLab(true);
+                    clearCustom();
+                  }}
+                >
+                  Đã tích XN
+                </button>
+              </div>
+              <hr className="border-dashed border-black/35" />
               <button
                 type="button"
-                aria-pressed={plainLab}
-                className={`flex min-h-12 w-full items-center justify-center rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
-                  plainLab ? "border-primary bg-primary text-white" : "border-black bg-[#fff7f9]"
+                aria-expanded={customOpen}
+                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
+                  usingCustom ? "border-primary bg-primary text-white" : "border-black bg-white"
                 }`}
-                onClick={() => {
-                  setLabKeys([]);
-                  setPlainLab(true);
-                }}
+                onClick={() => setCustomOpen((open) => !open)}
               >
-                Đã tích XN
+                XN khác
+                <ChevronRight className={`size-5 shrink-0 transition-transform ${customOpen ? "rotate-90" : ""}`} />
               </button>
+              {customOpen ? (
+                <div className="space-y-3">
+                  {customLines.map((line, index) => (
+                    <div key={index} className="space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <Label htmlFor={`custom-xn-${index}`}>Xét nghiệm {index + 1}</Label>
+                        <span className="text-xs text-muted-foreground">
+                          {line.length}/{LAB_LINE_LIMIT}
+                        </span>
+                      </div>
+                      <Input
+                        id={`custom-xn-${index}`}
+                        maxLength={LAB_LINE_LIMIT}
+                        value={line}
+                        placeholder="Nhập tên xét nghiệm"
+                        onChange={(event) => {
+                          const next = event.target.value.slice(0, LAB_LINE_LIMIT);
+                          setPlainLab(false);
+                          setLabKeys([]);
+                          setCustomLines((current) =>
+                            current.map((item, slot) => (slot === index ? next : item)),
+                          );
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {pendingLabMessage ? (
                 <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
                   {pendingLabMessage}
@@ -604,14 +676,6 @@ export function SendFlow() {
               ) : null}
             </fieldset>
           ) : null}
-          <Field label={selected.dateLabel} htmlFor="notice-date">
-            <Input
-              id="notice-date"
-              type="date"
-              value={noticeDate}
-              onChange={(event) => setNoticeDate(event.target.value)}
-            />
-          </Field>
           <hr className="border-dashed border-black/35" />
           <Button className="w-full">Xem trước tin</Button>
         </form>
@@ -679,7 +743,8 @@ export function SendFlow() {
               setError("");
               setTemplateId(null);
               setLabKeys([]);
-    setPlainLab(false);
+              setPlainLab(false);
+              clearCustom();
               setStep("template");
             }}
           >
@@ -719,6 +784,32 @@ export function SendFlow() {
   );
 }
 
+function useDeskWalletTop() {
+  const [top, setTop] = useState<number | null>(null);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const rest = 104;
+    const high = 20;
+    const sync = () => {
+      if (!query.matches) {
+        setTop(null);
+        return;
+      }
+      setTop(Math.max(high, rest - window.scrollY));
+    };
+    sync();
+    query.addEventListener("change", sync);
+    window.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", sync);
+    return () => {
+      query.removeEventListener("change", sync);
+      window.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
+  return top;
+}
+
 function BalanceBar({ balance }: { balance: number | null | undefined }) {
   if (typeof balance !== "number") return null;
   const low = isLowBalance(balance);
@@ -727,9 +818,13 @@ function BalanceBar({ balance }: { balance: number | null | undefined }) {
   const messagesLeft = new Intl.NumberFormat("vi-VN").format(Math.max(0, Math.floor(balance / MESSAGE_PRICE_VND)));
   const title = short ? "Không đủ tiền gửi" : low ? "Sắp hết tiền" : "Số dư gửi tin";
   const note = alert ? "Báo nạp tiền" : `Còn khoảng ${messagesLeft} tin`;
+  const deskTop = useDeskWalletTop();
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center lg:inset-auto lg:top-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)] lg:left-[calc(50%+215px+1rem)]">
+    <div
+      className="fixed inset-x-0 bottom-0 z-20 flex justify-center lg:inset-auto lg:top-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)] lg:left-[calc(50%+215px+1rem)]"
+      style={deskTop === null ? undefined : { top: `max(${deskTop}px, env(safe-area-inset-top))` }}
+    >
       <div
         role={low ? "alert" : "status"}
         className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:w-60 lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:pb-3 lg:shadow-[0_12px_32px_rgba(24,24,27,0.12)] ${
@@ -987,7 +1082,7 @@ function CustomerCard({
   }
 
   return (
-    <Card className="relative">
+    <Card className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-10 shadow-md lg:top-[max(1.25rem,env(safe-area-inset-top))]">
       <CardContent className="space-y-1 pt-4 pr-12">
         {editing ? (
           <div className="space-y-2">
@@ -1017,7 +1112,7 @@ function CustomerCard({
       </CardContent>
       <button
         type="button"
-        className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full text-muted-foreground"
+        className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full bg-primary text-white"
         aria-label={editing ? "Hủy sửa tên" : "Sửa tên khách"}
         onClick={() => {
           setError("");
