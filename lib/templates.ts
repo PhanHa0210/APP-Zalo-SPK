@@ -1,4 +1,4 @@
-export type TemplateId = "662162" | "662160" | "662159";
+export type TemplateId = "662162" | "662160" | "662159" | "663420" | "664608" | "664606" | "664601" | "665045";
 
 export type TemplateFieldKey = "customer_code" | "notice_date";
 
@@ -13,32 +13,51 @@ export type Template = {
   closing: string;
 };
 
-export const PREGNANCY_CONSULTATION = "Xét Nghiệm Thai Kỳ Mẹ, Nhiễm Trùng";
+/** Giá trị cố định của tham số consultation_type trên mẫu xét nghiệm mới. */
+export const LAB_CONSULTATION_TYPE = "Tích Xét Nghiệm";
 
-export const CONSULTATION_TYPES = [
-  "Xét Nghiệm NIPT",
-  "Xét Nghiệm Tiền Sản Giật",
-  "Xét Nghiệm Thai Kỳ Mẹ",
-  "Xét Nghiệm Nhiễm Trùng",
-  "Xét Nghiệm",
-  PREGNANCY_CONSULTATION,
+export const LAB_TESTS = [
+  { key: "nipt", label: "NIPT", line: "Xét nghiệm NIPT" },
+  { key: "preeclampsia", label: "Tiền sản giật", line: "Xét nghiệm Tiền sản giật" },
+  { key: "maternal", label: "Thai kỳ mẹ", line: "Xét nghiệm Thai kỳ mẹ" },
+  { key: "infection", label: "Nhiễm trùng", line: "Xét nghiệm Nhiễm trùng" },
 ] as const;
 
-export type ConsultationType = (typeof CONSULTATION_TYPES)[number];
+export type LabTestKey = (typeof LAB_TESTS)[number]["key"];
 
-export const CONSULTATION_LABELS: Record<ConsultationType, string> = {
-  "Xét Nghiệm NIPT": "NIPT",
-  "Xét Nghiệm Tiền Sản Giật": "Tiền sản giật",
-  "Xét Nghiệm Thai Kỳ Mẹ": "Thai kỳ mẹ",
-  "Xét Nghiệm Nhiễm Trùng": "Nhiễm trùng",
-  "Xét Nghiệm": "Xét nghiệm",
-  [PREGNANCY_CONSULTATION]: "Thai kỳ mẹ và nhiễm trùng",
+/** Mẫu chỉ gửi «Tích Xét Nghiệm», không có dòng xn. */
+export const PLAIN_LAB_TEMPLATE_ID = "665045" satisfies TemplateId;
+
+/** Mã Zalo theo số xét nghiệm đã tích. */
+export const XN_TEMPLATE_IDS: Record<1 | 2 | 3 | 4, TemplateId> = {
+  1: "663420",
+  2: "664608",
+  3: "664606",
+  4: "664601",
 };
 
-const CONSULTATION_SET = new Set<string>(CONSULTATION_TYPES);
+const LAB_KEY_SET = new Set<string>(LAB_TESTS.map((item) => item.key));
 
-export function isConsultationType(value: string): value is ConsultationType {
-  return CONSULTATION_SET.has(value);
+export function isLabTestKey(value: string): value is LabTestKey {
+  return LAB_KEY_SET.has(value);
+}
+
+export function orderedLabTests(keys: readonly string[]) {
+  const picked = new Set(keys);
+  return LAB_TESTS.filter((item) => picked.has(item.key));
+}
+
+export function labTemplateId(count: number): TemplateId | null {
+  if (count !== 1 && count !== 2 && count !== 3 && count !== 4) return null;
+  return XN_TEMPLATE_IDS[count];
+}
+
+export function labPendingMessage(count: number) {
+  return `Mẫu ${count} xét nghiệm đang chờ Zalo duyệt, chưa gửi được.`;
+}
+
+export function isLabTemplate(id: string) {
+  return id === PLAIN_LAB_TEMPLATE_ID || (Object.values(XN_TEMPLATE_IDS) as string[]).includes(id);
 }
 
 export const TEMPLATES: Template[] = [
@@ -90,6 +109,24 @@ export const TEMPLATES: Template[] = [
     ],
     closing: "Trân trọng cảm ơn quý khách.",
   },
+  ...(["663420", "664608", "664606", "664601", "665045"] as const).map(
+    (id): Template => ({
+      id,
+      title: "Xác nhận tư vấn xét nghiệm",
+      purpose: "Mỗi xét nghiệm một dòng trong tin",
+      dateLabel: "Ngày tư vấn",
+      needsConsultation: true,
+      paragraphs: [
+        "Xin chào {customer_name},",
+        "Phòng Khám Xác Nhận Bác Sĩ Đã {consultation_type} Trong Lần Khám Hôm Nay.",
+      ],
+      fields: [
+        { label: "Mã khách hàng", key: "customer_code" },
+        { label: "Ngày tư vấn", key: "notice_date" },
+      ],
+      closing: "Trân trọng cảm ơn quý khách.",
+    }),
+  ),
 ];
 
 export type PreviewValues = {
@@ -97,6 +134,7 @@ export type PreviewValues = {
   customerCode: string;
   noticeDate: string;
   consultationType?: string;
+  labLines?: string[];
 };
 
 const TEMPLATE_IDS = new Set<string>(TEMPLATES.map((item) => item.id));
@@ -112,18 +150,11 @@ export function getTemplate(id: string) {
 export const CONSULTATION_SEND_LOCKED = false;
 
 export function isConsultationSendLocked(id: string) {
-  return CONSULTATION_SEND_LOCKED && (id === "662160" || id === "662159");
+  return CONSULTATION_SEND_LOCKED && isLabTemplate(id);
 }
 
 export function sendableTemplates() {
-  return TEMPLATES.filter((item) => item.id !== "662159");
-}
-
-export function resolveTemplate(id: string, consultationType?: string) {
-  const selected = getTemplate(id);
-  if (!selected) return null;
-  if (consultationType === PREGNANCY_CONSULTATION) return getTemplate("662159") ?? selected;
-  return selected;
+  return TEMPLATES.filter((item) => item.id === "662162" || item.id === "663420");
 }
 
 const CLINIC_NAME_MARK = /\(\s*(?:KO\s*)?ƯT\s*\)/g;
@@ -138,13 +169,35 @@ export function fill(text: string, values: PreviewValues) {
     .replaceAll("{consultation_type}", values.consultationType ?? "");
 }
 
+export function previewConsultation(templateId: string, stored: string | null | undefined) {
+  if (isLabTemplate(templateId)) {
+    return {
+      consultationType: LAB_CONSULTATION_TYPE,
+      labLines: (stored ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    };
+  }
+  const template = getTemplate(templateId);
+  return {
+    consultationType: stored || (template?.needsConsultation ? "Chưa lưu" : ""),
+    labLines: undefined,
+  };
+}
+
 export function templateData(template: Template, values: PreviewValues) {
   const data: Record<string, string> = {
     customer_name: publicCustomerName(values.customerName),
     customer_code: values.customerCode,
     notice_date: values.noticeDate,
   };
-  if (template.needsConsultation) {
+  if (isLabTemplate(template.id)) {
+    data.consultation_type = LAB_CONSULTATION_TYPE;
+    for (const [index, line] of (values.labLines ?? []).entries()) {
+      data[`xn_${index + 1}`] = line;
+    }
+  } else if (template.needsConsultation) {
     data.consultation_type = values.consultationType ?? "";
   }
   return data;

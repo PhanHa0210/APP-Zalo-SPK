@@ -4,7 +4,18 @@ import { AppError, jsonError, readJson, requireText } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
 import { getSupabase } from "@/lib/supabase";
 import { canAffordMessage } from "@/lib/money";
-import { getTemplate, isConsultationSendLocked, isConsultationType, PREGNANCY_CONSULTATION, resolveTemplate, templateData } from "@/lib/templates";
+import {
+  getTemplate,
+  isConsultationSendLocked,
+  isLabTemplate,
+  isLabTestKey,
+  labPendingMessage,
+  labTemplateId,
+  orderedLabTests,
+  PLAIN_LAB_TEMPLATE_ID,
+  templateData,
+  type LabTestKey,
+} from "@/lib/templates";
 import { assertNoticeDate, assertPin } from "@/lib/validators";
 import {
   getAccessToken,
@@ -47,6 +58,23 @@ async function logMessage(input: {
   }
 }
 
+function requireLabKeys(value: unknown): LabTestKey[] {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new AppError("Chọn ít nhất một xét nghiệm", "VALIDATION", 400);
+  }
+  if (value.length > 4) {
+    throw new AppError("Một tin chỉ nhận tối đa 4 xét nghiệm", "VALIDATION", 400);
+  }
+  const keys: LabTestKey[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !isLabTestKey(item) || keys.includes(item)) {
+      throw new AppError("Chọn xét nghiệm trong danh sách", "VALIDATION", 400);
+    }
+    keys.push(item);
+  }
+  return keys;
+}
+
 export async function POST(request: Request) {
   let context: {
     customerId: string;
@@ -63,23 +91,29 @@ export async function POST(request: Request) {
     const phone = requirePhone(body.phone);
     const requested = getTemplate(requireText(body.templateId, "Chọn mẫu tin"));
     if (!requested) throw new AppError("Mẫu tin không có trong ứng dụng", "VALIDATION", 400);
-    const noticeDate = assertNoticeDate(requireText(body.noticeDate, "Chọn ngày"));
-    const rawConsultation =
-      requested.needsConsultation || requested.id === "662159"
-        ? requireText(body.consultationType, "Chọn loại tư vấn")
-        : "";
-    if (rawConsultation && !isConsultationType(rawConsultation)) {
-      throw new AppError("Chọn loại tư vấn trong danh sách", "VALIDATION", 400);
+    if (requested.id === "662160" || requested.id === "662159") {
+      throw new AppError("Mẫu tư vấn cũ không còn dùng. Chọn lại mẫu xét nghiệm.", "VALIDATION", 400);
     }
-    const template = resolveTemplate(requested.id, rawConsultation);
-    if (!template) throw new AppError("Mẫu tin không có trong ứng dụng", "VALIDATION", 400);
-    if (isConsultationSendLocked(requested.id) || isConsultationSendLocked(template.id)) {
+    const noticeDate = assertNoticeDate(requireText(body.noticeDate, "Chọn ngày"));
+    const plainLab = requested.needsConsultation && body.plainLab === true;
+    const labKeys = requested.needsConsultation && !plainLab ? requireLabKeys(body.labTests) : [];
+    const labLines = orderedLabTests(labKeys).map((item) => item.line);
+    const template = plainLab
+      ? getTemplate(PLAIN_LAB_TEMPLATE_ID)
+      : requested.needsConsultation
+        ? getTemplate(labTemplateId(labLines.length) ?? "")
+        : requested;
+    if (!template) {
+      throw new AppError(
+        requested.needsConsultation ? labPendingMessage(labLines.length) : "Mẫu tin không có trong ứng dụng",
+        "VALIDATION",
+        400,
+      );
+    }
+    if (isConsultationSendLocked(template.id)) {
       throw new AppError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.", "VALIDATION", 400);
     }
-    const consultationType =
-      template.id === "662160" || rawConsultation === PREGNANCY_CONSULTATION
-        ? rawConsultation
-        : undefined;
+    const consultationType = isLabTemplate(template.id) ? labLines.join("\n") : null;
 
     const supabase = getSupabase();
     const customer = await findCustomer(supabase, phone);
@@ -91,8 +125,14 @@ export async function POST(request: Request) {
       customerName: customer.name,
       customerCode: customer.customer_code,
       noticeDate,
-      consultationType,
+      labLines,
     };
+    const data = templateData(template, values);
+    for (const value of Object.values(data)) {
+      if (value.length > 30) {
+        throw new AppError("Nội dung mẫu vượt 30 ký tự", "VALIDATION", 400);
+      }
+    }
     const tracking = trackingId(template.id);
     const wallet = await readBalance();
     if (!canAffordMessage(wallet.balanceVnd)) {
@@ -106,8 +146,6 @@ export async function POST(request: Request) {
       noticeDate,
       consultationType: consultationType ?? null,
     };
-    const data = templateData(template, values);
-
     const sendOnce = async (force: boolean) =>
       sendTemplate({
         accessToken: await getAccessToken(force),

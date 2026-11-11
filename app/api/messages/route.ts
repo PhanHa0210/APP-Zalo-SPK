@@ -2,7 +2,7 @@ import { findCustomer, toCustomer } from "@/lib/customers";
 import { jsonError, readJson } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
 import { getSupabase } from "@/lib/supabase";
-import { getTemplate } from "@/lib/templates";
+import { getTemplate, previewConsultation } from "@/lib/templates";
 import { assertPin } from "@/lib/validators";
 import { getAccessToken, getMessageStatus, type DeliveryCheck } from "@/lib/zalo";
 
@@ -43,20 +43,27 @@ function noticeDateFromSend(createdAt: string) {
   return `${day}/${month}/${year}`;
 }
 
-function formatWhen(value: string | null) {
+function sentClock(value: string | null) {
   if (!value) return null;
   const numeric = Number(value);
   const date =
     Number.isFinite(numeric) && numeric > 10_000_000_000 ? new Date(numeric) : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("vi-VN", {
+  const time = new Intl.DateTimeFormat("vi-VN", {
     timeZone: "Asia/Ho_Chi_Minh",
     hour: "2-digit",
     minute: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
+    hourCycle: "h23",
   }).format(date);
+  const [year, month, day] = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(date)
+    .split("-");
+  return { date: `${day}/${month}/${year}`, time };
 }
 
 export async function POST(request: Request) {
@@ -124,20 +131,22 @@ export async function POST(request: Request) {
     const messages = rows.map((row, index) => {
       const template = getTemplate(row.template_id);
       const templateTitle = template?.title ?? "Mẫu tin";
-      const sentAt = formatWhen(row.created_at);
+      const sent = sentClock(row.created_at);
       const linked = Array.isArray(row.customers) ? row.customers[0] : row.customers;
       const preview = {
         customerName: linked?.name ?? customer?.name ?? "",
         customerCode: linked?.customer_code ?? customer?.customer_code ?? "",
         noticeDate: row.notice_date || noticeDateFromSend(row.created_at),
-        consultationType: row.consultation_type || (template?.needsConsultation ? "Chưa lưu" : ""),
+        ...previewConsultation(row.template_id, row.consultation_type),
       };
       const canPreview = Boolean(template && preview.customerName);
       const base = {
         id: row.id,
         templateId: row.template_id,
         templateTitle,
-        sentAt,
+        sentAt: sent ? `${sent.time} ${sent.date}` : null,
+        sentDate: sent?.date ?? null,
+        sentTime: sent?.time ?? null,
         msgId: row.msg_id,
         deliveryAt: null as string | null,
         errorMessage: row.status === "failed" ? row.error_message : null,
@@ -154,7 +163,10 @@ export async function POST(request: Request) {
         ...base,
         state,
         statusLabel: STATUS_LABEL[state],
-        deliveryAt: state === "delivered" ? formatWhen(check?.deliveryTime ?? null) : null,
+        deliveryAt: (() => {
+          const arrived = state === "delivered" ? sentClock(check?.deliveryTime ?? null) : null;
+          return arrived ? `${arrived.time} ngày ${arrived.date}` : null;
+        })(),
       };
     });
 

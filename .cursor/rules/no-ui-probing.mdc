@@ -1,0 +1,11 @@
+---
+description: Không tự mở app rồi bấm thử luồng lễ tân
+alwaysApply: true
+---
+
+# Không tự kiểm thử thao tác
+
+Người dùng tự mở app và tự bấm kiểm tra sau khi sửa xong.
+
+- Không mở trình duyệt, không đăng nhập, không nhập SĐT, không bấm các bước gửi tin hay tra cứu để “xem thử”.
+- Sửa xong thì báo đã xong và chỗ cần người dùng nhìn. Không xin phép rồi vẫn bấm tiếp.

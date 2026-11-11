@@ -264,7 +264,11 @@ export async function sendTemplate(input: {
   }
 
   if (payload.error !== 0 || !payload.data?.msg_id) {
-    const tokenError = TOKEN_ERROR.has(Number(payload.error));
+    const zaloError = Number(payload.error);
+    if (zaloError === -118 || /account not exist/i.test(payload.message ?? "")) {
+      throw new AppError("Số này không có Zalo", "NO_ZALO", 422);
+    }
+    const tokenError = TOKEN_ERROR.has(zaloError);
     throw new AppError(
       payload.message || "Zalo chưa nhận tin",
       "ZALO",

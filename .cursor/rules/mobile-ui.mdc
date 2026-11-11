@@ -9,7 +9,7 @@ alwaysApply: false
 - Một cột, rộng tối đa 430px. Ô nhập chữ tối thiểu 16px để điện thoại không phóng to khi focus.
 - Dùng Button, Input, Label, Card sẵn có. Thêm component shadcn khi một màn hình cần, không cài cả bộ.
 - Màu nằm ở `app/globals.css`: nền và chữ trung tính, nút chính giữ hồng.
-- Logo đầu app và xem trước tin dùng `public/logo-tag.png`. Nền sáng, thẻ trắng bo tròn, nút chính hồng.
+- Logo đầu app dùng `public/logo-tag.png`. Đầu thẻ tin ở xem trước và tra cứu dùng `public/logo-message.png`. Nền sáng, thẻ trắng bo tròn, nút chính hồng.
 - Màn xem trước tin lấy câu chữ từ `lib/templates.ts`.
 - File client chỉ import `lib/phone.ts`, `lib/date.ts`, `lib/templates.ts`, `lib/money.ts`. Không import `lib/zalo.ts` hay `lib/supabase.ts`.
 

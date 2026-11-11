@@ -1,7 +1,7 @@
 export class AppError extends Error {
   constructor(
     message: string,
-    readonly code: "PIN" | "CONFIG" | "VALIDATION" | "NOT_FOUND" | "ZALO" | "UNKNOWN",
+    readonly code: "PIN" | "CONFIG" | "VALIDATION" | "NOT_FOUND" | "ZALO" | "NO_ZALO" | "UNKNOWN",
     readonly status: number,
   ) {
     super(message);

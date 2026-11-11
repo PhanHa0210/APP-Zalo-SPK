@@ -1,6 +1,6 @@
 # Gửi thông báo Zalo — Phòng khám Màu Hồng
 
-Ứng dụng cho lễ tân gửi 3 mẫu tin ZBS đã tạo trên OA **Phòng khám sản phụ khoa Màu Hồng**. Giao diện một cột cho điện thoại. Mỗi tin qua số điện thoại tính **330₫**, đã gồm thuế.
+Ứng dụng cho lễ tân gửi tin ZBS đã tạo trên OA **Phòng khám sản phụ khoa Màu Hồng**. Giao diện một cột cho điện thoại. Mỗi tin qua số điện thoại tính **330₫**, đã gồm thuế.
 
 ## Luồng lễ tân
 
@@ -13,7 +13,7 @@ Gửi tin:
 3. **Đã có khách:** hiện tên, mã KH và số điện thoại đang lưu. Không tạo mã mới. Icon bút ở góc thẻ dùng để sửa tên nếu nhập nhầm. Mã KH và số điện thoại giữ nguyên.
 4. **Chưa có khách:** nhập tên (1–30 ký tự). Supabase lưu hồ sơ và tự cấp mã KH, rồi mới cho đi tiếp.
 5. Chọn tin cần gửi: xác nhận quy định hoặc xác nhận tư vấn xét nghiệm.
-6. Với nội dung tư vấn, tích một loại: Xét Nghiệm NIPT, Xét Nghiệm Tiền Sản Giật, Xét Nghiệm Thai Kỳ Mẹ, Xét Nghiệm Nhiễm Trùng, Xét Nghiệm, hoặc Xét Nghiệm Thai Kỳ Mẹ, Nhiễm Trùng. Tích cuối gửi mẫu dài `662159`. Các tích kia gửi mẫu `662160` với đúng loại vừa chọn. Rồi chọn ngày.
+6. Với nội dung tư vấn, tích một hoặc nhiều xét nghiệm. Mỗi loại đứng một dòng: Xét nghiệm NIPT, Xét nghiệm Tiền sản giật, Xét nghiệm Thai kỳ mẹ, Xét nghiệm Nhiễm trùng. Trường `consultation_type` luôn gửi «Tích Xét Nghiệm». Tích 1 loại gửi mẫu `663420`, 2 loại gửi `664608`, 3 loại gửi `664606`, 4 loại gửi `664601`. Nút **Đã tích XN** gửi mẫu `665045`, chỉ có «Tích Xét Nghiệm», không có dòng xét nghiệm. Rồi chọn ngày.
 7. Xem trước đúng câu chữ của mẫu, rồi bấm gửi.
 8. Server đọc lại tên và mã KH từ Supabase, gọi Zalo, lưu kết quả vào bảng `messages` kèm ngày và loại tư vấn để tra cứu xem trước lại.
 
@@ -25,7 +25,7 @@ Trang chủ hiện số tiền còn lại. Mỗi tin Zalo nhận trừ 330₫, �
 
 Mã KH và tên trên tin không lấy từ trình duyệt. Cùng một số điện thoại luôn dùng cùng một mã.
 
-Ba mẫu đặt Ztime **7200 giây (2 giờ)**. Gửi sát lúc khách đăng ký hoặc vừa tư vấn xong.
+Các mẫu đặt Ztime **7200 giây (2 giờ)**. Gửi sát lúc khách đăng ký hoặc vừa tư vấn xong.
 
 ## Mã KH
 
@@ -43,13 +43,20 @@ select setval('customer_code_seq', 200, true);
 
 Giờ và phút không dùng làm mã. Hai khách tạo trong cùng một phút sẽ bị trùng.
 
-## Ba mẫu
+## Mẫu đang gửi
 
 | Mẫu | ID | Tham số gửi Zalo |
 |---|---|---|
 | Xác nhận quy định | `662162` | `customer_name`, `customer_code`, `notice_date` |
-| Xác nhận tư vấn xét nghiệm | `662160` | thêm `consultation_type`, một tích trong danh sách |
-| Xác nhận tư vấn xét nghiệm | `662159` | không hiện thẻ riêng. Gửi khi tích «Xét Nghiệm Thai Kỳ Mẹ, Nhiễm Trùng» |
+| Xác nhận 01 xét nghiệm | `663420` | `consultation_type` = `Tích Xét Nghiệm` và `xn_1` |
+| Xác nhận 02 xét nghiệm | `664608` | thêm `xn_2` |
+| Xác nhận 03 xét nghiệm | `664606` | thêm `xn_3` |
+| Xác nhận 04 xét nghiệm | `664601` | thêm `xn_4` |
+| Đã tích XN | `665045` | chỉ `consultation_type` = `Tích Xét Nghiệm`, không có `xn` |
+
+Màn hình chỉ có một thẻ xét nghiệm. Server chọn mã ở bảng trên theo số loại lễ tân đã tích. Nút **Đã tích XN** gửi `665045`.
+
+Tin đã gửi bằng mẫu cũ `662160` và `662159` vẫn xem lại được ở tra cứu. Hai mẫu đó không còn hiện để gửi.
 
 Ngày gửi lên Zalo có dạng `05/11/2026`. Câu chữ xem trước nằm ở `lib/templates.ts`. Trước khi gửi mẫu `662162`, kiểm tra trên ZBS trạng thái vẫn là **Đã duyệt**.
 
@@ -116,7 +123,7 @@ Sau khi đổi refresh token trên Zalo, xóa dòng trong `zalo_tokens` rồi c�
 
 | File | Việc |
 |---|---|
-| `lib/templates.ts` | Ba mẫu, tham số và câu xem trước |
+| `lib/templates.ts` | Mẫu tin, tham số và câu xem trước |
 | `lib/phone.ts` | Chuẩn hóa số điện thoại |
 | `lib/zalo.ts` | Gửi tin và làm mới token |
 | `lib/money.ts` | Giá 330₫ đã gồm thuế và mốc nhắc 10.000₫ |

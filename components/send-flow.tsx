@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
-import { CONSULTATION_LABELS, CONSULTATION_TYPES, getTemplate, isConsultationSendLocked, isConsultationType, PREGNANCY_CONSULTATION, resolveTemplate, sendableTemplates, type TemplateId } from "@/lib/templates";
+import { getTemplate, isConsultationSendLocked, LAB_CONSULTATION_TYPE, LAB_TESTS, labPendingMessage, labTemplateId, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
 
 type Customer = {
   name: string;
@@ -38,6 +38,8 @@ type HistoryItem = {
   templateId: string;
   templateTitle: string;
   sentAt: string | null;
+  sentDate?: string | null;
+  sentTime?: string | null;
   msgId: string | null;
   state: "delivered" | "pending" | "missing" | "unknown" | "failed";
   statusLabel: string;
@@ -49,6 +51,7 @@ type HistoryItem = {
     customerCode: string;
     noticeDate: string;
     consultationType?: string;
+    labLines?: string[];
   } | null;
 };
 
@@ -64,7 +67,8 @@ export function SendFlow() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [existed, setExisted] = useState(false);
   const [noticeDate, setNoticeDate] = useState("");
-  const [consultationType, setConsultationType] = useState("");
+  const [labKeys, setLabKeys] = useState<LabTestKey[]>([]);
+  const [plainLab, setPlainLab] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<SendResult | null>(null);
@@ -72,9 +76,14 @@ export function SendFlow() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [historyNonce, setHistoryNonce] = useState(0);
+  const [noZaloPhone, setNoZaloPhone] = useState("");
 
   const selected = templateId ? getTemplate(templateId) : null;
-  const template = selected ? resolveTemplate(selected.id, consultationType) : null;
+  const template = selected;
+  const labLines = orderedLabTests(labKeys).map((item) => item.line);
+  const pendingLabMessage = selected?.needsConsultation && labLines.length > 0 && !labTemplateId(labLines.length)
+    ? labPendingMessage(labLines.length)
+    : "";
 
   useEffect(() => {
     setNoticeDate(todayInputValue());
@@ -93,6 +102,15 @@ export function SendFlow() {
       ignore = true;
     };
   }, [pin, logout]);
+
+  useEffect(() => {
+    if (!noZaloPhone) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setNoZaloPhone("");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [noZaloPhone]);
 
   useEffect(() => {
     if (area !== "lookup" || lookupStep !== "result") return;
@@ -121,6 +139,11 @@ export function SendFlow() {
   function fail(caught: unknown) {
     const reason = caught as ApiError;
     if (reason.code === "PIN") logout();
+    if (reason.code === "NO_ZALO") {
+      setError("");
+      setNoZaloPhone(customer?.phone || phone);
+      return;
+    }
     setError(reason.message || "Có lỗi. Thử lại.");
   }
 
@@ -132,12 +155,14 @@ export function SendFlow() {
     setName("");
     setCustomer(null);
     setTemplateId(null);
-    setConsultationType("");
+    setLabKeys([]);
+    setPlainLab(false);
     setResult(null);
     setError("");
     setHistory([]);
     setHistoryError("");
     setExisted(false);
+    setNoZaloPhone("");
   }
 
   function openSend() {
@@ -165,7 +190,8 @@ export function SendFlow() {
         customer?: Customer;
       }>("/api/customers/lookup", { pin, phone });
       setTemplateId(null);
-      setConsultationType("");
+      setLabKeys([]);
+    setPlainLab(false);
       if (payload.found && payload.customer) {
         setCustomer(payload.customer);
         setExisted(true);
@@ -228,8 +254,8 @@ export function SendFlow() {
       setError("Chọn ngày");
       return;
     }
-    if (selected?.needsConsultation && !isConsultationType(consultationType)) {
-      setError("Chọn loại tư vấn");
+    if (selected?.needsConsultation && !plainLab && labLines.length === 0) {
+      setError("Chọn ít nhất một xét nghiệm, hoặc bấm Đã tích XN");
       return;
     }
     if (selected && isConsultationSendLocked(selected.id)) {
@@ -245,6 +271,10 @@ export function SendFlow() {
       setError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.");
       return;
     }
+    if (pendingLabMessage) {
+      setError(pendingLabMessage);
+      return;
+    }
     if (!canAffordMessage(balance)) {
       setError("Số dư không đủ một tin. Báo nạp tiền.");
       return;
@@ -257,7 +287,8 @@ export function SendFlow() {
         phone,
         templateId: template.id,
         noticeDate: toNoticeDate(noticeDate),
-        consultationType: selected?.needsConsultation ? consultationType.trim() : undefined,
+        labTests: selected?.needsConsultation && !plainLab ? orderedLabTests(labKeys).map((item) => item.key) : undefined,
+        plainLab: selected?.needsConsultation ? plainLab : undefined,
       });
       setResult(payload);
       if (typeof payload.balanceVnd === "number") setBalance(payload.balanceVnd);
@@ -274,7 +305,8 @@ export function SendFlow() {
     setPhone("");
     setName("");
     setCustomer(null);
-    setConsultationType("");
+    setLabKeys([]);
+    setPlainLab(false);
     setNoticeDate(todayInputValue());
     setResult(null);
     setError("");
@@ -289,13 +321,16 @@ export function SendFlow() {
     customerName: customer?.name ?? "",
     customerCode: customer?.customerCode ?? "",
     noticeDate: toNoticeDate(noticeDate),
-    consultationType: consultationType.trim(),
+    consultationType: selected?.needsConsultation ? LAB_CONSULTATION_TYPE : "",
+    labLines: selected?.needsConsultation && !plainLab ? labLines : undefined,
   };
 
   return (
     <main
       className={`mx-auto min-h-dvh w-full max-w-[430px] px-4 pt-[max(1rem,env(safe-area-inset-top))] ${
-        typeof balance === "number" ? "pb-[calc(9rem+env(safe-area-inset-bottom))]" : "pb-[max(2rem,env(safe-area-inset-bottom))]"
+        typeof balance === "number"
+          ? "pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-8"
+          : "pb-[max(2rem,env(safe-area-inset-bottom))]"
       }`}
     >
       <ClinicHeader />
@@ -404,6 +439,7 @@ export function SendFlow() {
           />
           {customer ? <CustomerCard customer={customer} onUpdated={setCustomer} /> : null}
           <HistoryList
+            phone={customer?.phone || phone}
             items={history}
             loading={historyLoading}
             error={historyError}
@@ -473,7 +509,8 @@ export function SendFlow() {
                 onClick={() => {
                   if (locked) return;
                   setTemplateId(item.id);
-                  setConsultationType("");
+                  setLabKeys([]);
+    setPlainLab(false);
                   setError("");
                   setStep("details");
                 }}
@@ -509,50 +546,62 @@ export function SendFlow() {
           <CustomerCard customer={customer} onUpdated={setCustomer} />
           {selected.needsConsultation ? (
             <fieldset className="space-y-3">
-              <legend className="text-sm font-medium">Một loại trong tin</legend>
+              <legend className="text-sm font-medium">Mỗi xét nghiệm một dòng</legend>
               <div className="grid grid-cols-2 gap-2">
-                {CONSULTATION_TYPES.filter((item) => item !== PREGNANCY_CONSULTATION).map((item) => {
-                  const checked = consultationType === item;
+                {LAB_TESTS.map((item) => {
+                  const checked = labKeys.includes(item.key);
                   return (
                     <button
-                      key={item}
+                      key={item.key}
                       type="button"
                       aria-pressed={checked}
                       className={`min-h-12 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
-                        item === "Xét Nghiệm" ? "col-span-2" : ""
-                      } ${checked ? "border-primary bg-primary text-white" : "border-black bg-white"}`}
-                      onClick={() => setConsultationType(item)}
+                        checked ? "border-primary bg-primary text-white" : "border-black bg-white"
+                      }`}
+                      onClick={() => {
+                        setPlainLab(false);
+                        setLabKeys((current) =>
+                          current.includes(item.key)
+                            ? current.filter((key) => key !== item.key)
+                            : [...current, item.key],
+                        );
+                      }}
                     >
-                      {CONSULTATION_LABELS[item]}
+                      {item.label}
                     </button>
                   );
                 })}
               </div>
-              {consultationType && consultationType !== PREGNANCY_CONSULTATION ? (
-                <p className="text-sm text-muted-foreground">Khách thấy trong tin: {consultationType}</p>
+              {labLines.length > 0 ? (
+                <div className="text-sm text-muted-foreground">
+                  {labLines.map((line, index) => (
+                    <p key={line}>
+                      Xét nghiệm {index + 1}: <span className="font-semibold text-foreground">{line}</span>
+                    </p>
+                  ))}
+                </div>
+              ) : plainLab ? null : (
+                <p className="text-sm text-muted-foreground">Tích một hoặc nhiều loại. Mỗi loại một dòng trong tin.</p>
+              )}
+              <hr className="border-dashed border-black/35" />
+              <button
+                type="button"
+                aria-pressed={plainLab}
+                className={`flex min-h-12 w-full items-center justify-center rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
+                  plainLab ? "border-primary bg-primary text-white" : "border-black bg-[#fff7f9]"
+                }`}
+                onClick={() => {
+                  setLabKeys([]);
+                  setPlainLab(true);
+                }}
+              >
+                Đã tích XN
+              </button>
+              {pendingLabMessage ? (
+                <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+                  {pendingLabMessage}
+                </p>
               ) : null}
-              <div className="space-y-2 border-t border-black/10 pt-3">
-                <p className="text-sm font-medium">Hoặc cả hai loại trong một tin</p>
-                <button
-                  type="button"
-                  aria-pressed={consultationType === PREGNANCY_CONSULTATION}
-                  className={`w-full rounded-xl border px-3 py-3 text-left touch-manipulation ${
-                    consultationType === PREGNANCY_CONSULTATION
-                      ? "border-primary bg-primary text-white"
-                      : "border-black bg-[#fff7f9]"
-                  }`}
-                  onClick={() => setConsultationType(PREGNANCY_CONSULTATION)}
-                >
-                  <span className="block text-base font-semibold">{CONSULTATION_LABELS[PREGNANCY_CONSULTATION]}</span>
-                  <span
-                    className={`mt-1 block text-sm ${
-                      consultationType === PREGNANCY_CONSULTATION ? "text-white/90" : "text-muted-foreground"
-                    }`}
-                  >
-                    Mẫu đã ghi sẵn cả hai, không điền tên từng loại.
-                  </span>
-                </button>
-              </div>
             </fieldset>
           ) : null}
           <Field label={selected.dateLabel} htmlFor="notice-date">
@@ -563,9 +612,7 @@ export function SendFlow() {
               onChange={(event) => setNoticeDate(event.target.value)}
             />
           </Field>
-          <p className="text-sm text-muted-foreground">
-            Mẫu Zalo để thời gian gửi trong 2 giờ. Gửi sát lúc khách đăng ký hoặc vừa tư vấn.
-          </p>
+          <hr className="border-dashed border-black/35" />
           <Button className="w-full">Xem trước tin</Button>
         </form>
       ) : null}
@@ -580,13 +627,25 @@ export function SendFlow() {
               setStep("details");
             }}
           />
-          <MessagePreview template={template} values={previewValues} />
+          <div className="flex justify-center">
+            <MessagePreview template={template} values={previewValues} />
+          </div>
+          {pendingLabMessage ? (
+            <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+              {pendingLabMessage}
+            </p>
+          ) : null}
           {canAffordMessage(balance) ? null : (
             <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
               Số dư không đủ một tin. Báo nạp tiền.
             </p>
           )}
-          <Button className="w-full" type="button" disabled={loading || !canAffordMessage(balance)} onClick={send}>
+          <Button
+            className="w-full"
+            type="button"
+            disabled={loading || !canAffordMessage(balance) || Boolean(pendingLabMessage)}
+            onClick={send}
+          >
             {loading ? "Đang gửi..." : "Gửi Zalo"}
           </Button>
         </section>
@@ -598,7 +657,7 @@ export function SendFlow() {
             <CardContent className="space-y-2 pt-4">
               <p className="flex items-center gap-2 text-lg font-semibold text-primary">
                 <Check className="size-5" />
-                Đã giao cho Zalo
+                Đã gửi tới Zalo khách
               </p>
               <p>{template.title}</p>
               <p>
@@ -619,7 +678,8 @@ export function SendFlow() {
               setResult(null);
               setError("");
               setTemplateId(null);
-              setConsultationType("");
+              setLabKeys([]);
+    setPlainLab(false);
               setStep("template");
             }}
           >
@@ -631,6 +691,29 @@ export function SendFlow() {
           </button>
         </section>
       ) : null}
+      {noZaloPhone ? (
+        <div
+          className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-4"
+          role="presentation"
+          onClick={() => setNoZaloPhone("")}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="no-zalo-title"
+            className="w-full max-w-[430px] rounded-2xl border border-black bg-white p-5 shadow-lg"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="no-zalo-title" className="text-lg font-semibold">Số này không có Zalo</h2>
+            <p className="mt-2 text-base leading-6">
+              Số <strong className="font-semibold">{readablePhone(noZaloPhone)}</strong> không có Zalo, nên tin không gửi được.
+            </p>
+            <Button className="mt-4 w-full" type="button" onClick={() => setNoZaloPhone("")}>
+              Đã rõ
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <BalanceBar balance={balance} />
     </main>
   );
@@ -640,31 +723,34 @@ function BalanceBar({ balance }: { balance: number | null | undefined }) {
   if (typeof balance !== "number") return null;
   const low = isLowBalance(balance);
   const short = !canAffordMessage(balance);
-  const messagesLeft = Math.max(0, Math.floor(balance / MESSAGE_PRICE_VND));
+  const alert = short || low;
+  const messagesLeft = new Intl.NumberFormat("vi-VN").format(Math.max(0, Math.floor(balance / MESSAGE_PRICE_VND)));
+  const title = short ? "Không đủ tiền gửi" : low ? "Sắp hết tiền" : "Số dư gửi tin";
+  const note = alert ? "Báo nạp tiền" : `Còn khoảng ${messagesLeft} tin`;
+
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center">
+    <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center lg:inset-auto lg:top-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)] lg:left-[calc(50%+215px+1rem)]">
       <div
         role={low ? "alert" : "status"}
-        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+1.25rem)] ${
-          short || low ? "border-destructive/15 bg-[#fff6f7]" : "border-white bg-white/95"
+        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:w-60 lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:pb-3 lg:shadow-[0_12px_32px_rgba(24,24,27,0.12)] ${
+          alert ? "border-destructive/15 bg-[#fff6f7] lg:border-destructive/25" : "border-white bg-white/95 lg:border-black/10"
         }`}
       >
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex items-center justify-between gap-4 lg:hidden">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">
-              {short ? "Không đủ tiền gửi" : low ? "Sắp hết tiền" : "Số dư gửi tin"}
-            </p>
-            <p className={`mt-0.5 text-sm ${short || low ? "text-destructive" : "text-muted-foreground"}`}>
-              {short
-                ? "Báo nạp tiền"
-                : low
-                  ? "Báo nạp tiền"
-                  : `Mỗi tin ${formatVnd(MESSAGE_PRICE_VND)} đã gồm thuế · khoảng ${messagesLeft} tin`}
-            </p>
+            <p className={`text-xs font-medium ${alert ? "text-destructive" : "text-muted-foreground"}`}>{title}</p>
+            <p className={`mt-0.5 text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{note}</p>
           </div>
-          <p className={`shrink-0 text-xl font-bold tabular-nums ${short || low ? "text-destructive" : "text-primary"}`}>
+          <p className={`shrink-0 text-3xl font-bold leading-none tabular-nums ${alert ? "text-destructive" : "text-primary"}`}>
             {formatVnd(balance)}
           </p>
+        </div>
+        <div className="hidden lg:block">
+          <p className={`text-xs font-medium ${alert ? "text-destructive" : "text-muted-foreground"}`}>{title}</p>
+          <p className={`mt-1 text-2xl font-bold leading-none tabular-nums ${alert ? "text-destructive" : "text-primary"}`}>
+            {formatVnd(balance)}
+          </p>
+          <p className={`mt-1.5 text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{note}</p>
         </div>
       </div>
     </div>
@@ -735,57 +821,121 @@ function Field({
   );
 }
 
+const HISTORY_STATUS: Record<
+  HistoryItem["state"],
+  { label: string; note: string; chip: string }
+> = {
+  delivered: { label: "Đã tới máy", note: "", chip: "bg-emerald-50 text-emerald-800" },
+  pending: {
+    label: "Chưa tới máy",
+    note: "Zalo đã nhận, máy khách chưa nhận.",
+    chip: "bg-amber-50 text-amber-950",
+  },
+  missing: {
+    label: "Không thấy tin",
+    note: "Zalo không còn tin này.",
+    chip: "bg-destructive/10 text-destructive",
+  },
+  unknown: {
+    label: "Chưa kiểm được",
+    note: "Zalo đã nhận lệnh, chưa hỏi được máy khách.",
+    chip: "bg-zinc-100 text-zinc-700",
+  },
+  failed: { label: "Không gửi được", note: "", chip: "bg-destructive/10 text-destructive" },
+};
+
+function sentSubject(item: HistoryItem) {
+  const lines = item.preview?.labLines?.filter(Boolean) ?? [];
+  if (lines.length) return lines.join(", ");
+  if (item.templateId === PLAIN_LAB_TEMPLATE_ID) return LAB_CONSULTATION_TYPE;
+  const kind = item.preview?.consultationType?.trim();
+  if (kind && kind !== "Tích Xét Nghiệm") return kind;
+  return item.templateTitle;
+}
+
+function readablePhone(phone: string) {
+  const local = displayPhone(phone).replace(/\D/g, "");
+  if (local.length !== 10) return displayPhone(phone);
+  return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
+}
+
 function HistoryList({
+  phone,
   items,
   loading,
   error,
   onRefresh,
 }: {
+  phone: string;
   items: HistoryItem[];
   loading: boolean;
   error: string;
   onRefresh: () => void;
 }) {
   return (
-    <section className="space-y-2">
+    <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">Tin đã gửi</h3>
-        <Button type="button" className="h-11 rounded-full border border-black bg-white px-4 text-sm text-foreground" variant="secondary" onClick={onRefresh} disabled={loading}>
-          Kiểm tra lại
+        <h3 className="text-base font-semibold">
+          {loading && items.length === 0 ? "Đang hỏi Zalo..." : items.length ? `${items.length} tin` : "Chưa có tin"}
+        </h3>
+        <Button
+          type="button"
+          className="h-11 rounded-full border border-black bg-white px-4 text-sm text-foreground"
+          variant="secondary"
+          onClick={onRefresh}
+          disabled={loading}
+        >
+          {loading ? "Đang kiểm tra..." : "Kiểm tra lại"}
         </Button>
       </div>
-      {loading ? <p className="text-sm text-muted-foreground">Đang hỏi Zalo...</p> : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {!loading && !error && items.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa gửi tin nào cho số này.</p>
       ) : null}
       {items.map((item) => {
         const template = getTemplate(item.templateId);
+        const status = HISTORY_STATUS[item.state];
         return (
-          <div key={item.id} className="space-y-2">
-            <div className="px-1">
-              <p className="text-sm font-semibold">{item.templateTitle}</p>
-              {item.sentAt ? <p className="text-sm text-muted-foreground">{item.sentAt}</p> : null}
-              <p
-                className={`text-sm ${
-                  item.state === "failed" || item.state === "missing"
-                    ? "text-destructive"
-                    : "text-muted-foreground"
-                }`}
-              >
-                {item.statusLabel}
-                {item.deliveryAt ? ` lúc ${item.deliveryAt}` : ""}
+          <Card key={item.id} className="overflow-hidden">
+            <CardContent className="space-y-3 pt-4">
+              <span className={`inline-flex rounded-full px-2.5 py-1 text-sm font-semibold ${status.chip}`}>
+                {status.label}
+              </span>
+              <p className="text-[15px] leading-6">
+                {item.state === "failed" ? "Không gửi được " : "Đã gửi "}
+                <strong className="font-semibold">{sentSubject(item)}</strong>
+                {" tới số "}
+                <strong className="font-semibold">{readablePhone(phone)}</strong>
+                {item.sentDate && item.sentTime ? (
+                  <>
+                    {" ngày "}
+                    <strong className="font-semibold">{item.sentDate}</strong>
+                    {", "}
+                    <strong className="font-semibold">{item.sentTime}</strong>
+                  </>
+                ) : item.sentAt ? (
+                  <>
+                    {" lúc "}
+                    <strong className="font-semibold">{item.sentAt}</strong>
+                  </>
+                ) : null}
+                .
               </p>
+              {item.deliveryAt ? (
+                <p className="text-sm text-muted-foreground">Tới máy {item.deliveryAt}</p>
+              ) : status.note ? (
+                <p className="text-sm text-muted-foreground">{status.note}</p>
+              ) : null}
               {item.errorMessage ? <p className="text-sm text-destructive">{item.errorMessage}</p> : null}
-            </div>
-            {item.canPreview && template && item.preview ? (
-              <MessagePreview template={template} values={item.preview} />
-            ) : (
-              <p className="px-1 text-sm text-muted-foreground">
-                Lần gửi này chưa lưu đủ nội dung để xem trước.
-              </p>
-            )}
-          </div>
+              {item.canPreview && template && item.preview ? (
+                <div className="flex justify-center pt-1">
+                  <MessagePreview template={template} values={item.preview} />
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">Lần gửi này chưa lưu đủ nội dung để xem lại.</p>
+              )}
+            </CardContent>
+          </Card>
         );
       })}
     </section>
