@@ -12,7 +12,7 @@ Gửi tin:
 2. Server đổi số về dạng `84` + 9 số, rồi tìm trong Supabase.
 3. **Đã có khách:** hiện tên, mã KH và số điện thoại đang lưu. Không tạo mã mới. Icon bút ở góc thẻ dùng để sửa tên nếu nhập nhầm. Mã KH và số điện thoại giữ nguyên.
 4. **Chưa có khách:** nhập tên (1–30 ký tự). Supabase lưu hồ sơ và tự cấp mã KH, rồi mới cho đi tiếp.
-5. Chọn tin cần gửi: xác nhận quy định hoặc xác nhận tư vấn xét nghiệm.
+5. Chọn tin cần gửi: xác nhận quy định, xác nhận tư vấn xét nghiệm hoặc xác nhận hướng dẫn khách hàng.
 6. Với nội dung tư vấn, tích một hoặc nhiều xét nghiệm. Mỗi loại đứng một dòng: Xét nghiệm NIPT, Xét nghiệm Tiền sản giật, Xét nghiệm Thai kỳ mẹ, Xét nghiệm Nhiễm trùng. Trường `consultation_type` luôn gửi «Tích Xét Nghiệm». Tích 1 loại gửi mẫu `663420`, 2 loại gửi `664608`, 3 loại gửi `664606`, 4 loại gửi `664601`. Nút **Đã tích XN** gửi mẫu `665045`, chỉ có «Tích Xét Nghiệm», không có dòng xét nghiệm. Rồi chọn ngày.
 7. Xem trước đúng câu chữ của mẫu, rồi bấm gửi.
 8. Server đọc lại tên và mã KH từ Supabase, gọi Zalo, lưu kết quả vào bảng `messages` kèm ngày và loại tư vấn để tra cứu xem trước lại.
@@ -57,6 +57,10 @@ Giờ và phút không dùng làm mã. Hai khách tạo trong cùng một phút 
 Màn hình chỉ có một thẻ xét nghiệm. Server chọn mã ở bảng trên theo số loại lễ tân đã tích. Nút **Đã tích XN** gửi `665045`.
 
 Tin đã gửi bằng mẫu cũ `662160` và `662159` vẫn xem lại được ở tra cứu. Hai mẫu đó không còn hiện để gửi.
+
+Mẫu **Xác nhận hướng dẫn khách hàng** (`665926`) đã được Zalo duyệt và mở gửi (`GUIDANCE_SEND_LOCKED = false`). Thẻ mẫu cho chọn một trong hai nội dung **Đếm cử động thai tại nhà** hoặc **Tìm hiểu xét nghiệm liên cầu B**, hoặc mở mục **Các Hướng dẫn khác** để nhập một nội dung tối đa 30 ký tự rồi xem trước. Nhập nội dung khác thì bỏ chọn nội dung có sẵn; chọn lại nội dung có sẵn thì xóa ô nhập và đóng mục xổ, giống mục **XN khác**. Nội dung được gửi vào `guidance_topic`; `consultation_type` tự động là `Hướng Dẫn` ở phía sau, không có ô nhập trên giao diện. Đặt `GUIDANCE_SEND_LOCKED` thành `true` nếu cần tạm khóa lại ở cả giao diện và API.
+
+Mẫu hướng dẫn gửi đúng năm tham số: `customer_name`, `consultation_type` mặc định cố định là `Hướng Dẫn`, `guidance_topic` (1–30 ký tự), `customer_code` và `notice_date` (`DD/MM/YYYY`). Tên và mã khách vẫn đọc từ hồ sơ đã lưu; `TV00125` chỉ là mã ví dụ, app giữ nguyên cách cấp mã KH. Nội dung hướng dẫn được lưu trong cột `messages.consultation_type` để tra cứu xem lại, tương tự cách các mẫu xét nghiệm lưu các dòng xét nghiệm; không cần đổi cấu trúc cơ sở dữ liệu. Câu chữ xem trước mẫu hướng dẫn dùng phong cách các mẫu hiện có và cần đối chiếu nội dung chính thức trên ZBS khi mẫu được duyệt.
 
 Ngày gửi lên Zalo có dạng `05/11/2026`. Câu chữ xem trước nằm ở `lib/templates.ts`. Trước khi gửi mẫu `662162`, kiểm tra trên ZBS trạng thái vẫn là **Đã duyệt**.
 

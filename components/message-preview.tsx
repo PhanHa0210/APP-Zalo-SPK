@@ -4,6 +4,7 @@ import { isLabTemplate, publicCustomerName, type PreviewValues, type Template } 
 function fieldValue(key: string, values: PreviewValues) {
   if (key === "customer_code") return values.customerCode;
   if (key === "notice_date") return values.noticeDate;
+  if (key === "guidance_topic") return values.guidanceTopic ?? "";
   return "";
 }
 

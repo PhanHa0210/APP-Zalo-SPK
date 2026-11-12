@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
-import { getTemplate, isConsultationSendLocked, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
+import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
 
 type Customer = {
   name: string;
@@ -51,6 +51,7 @@ type HistoryItem = {
     customerCode: string;
     noticeDate: string;
     consultationType?: string;
+    guidanceTopic?: string;
     labLines?: string[];
   } | null;
 };
@@ -67,6 +68,9 @@ export function SendFlow() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [existed, setExisted] = useState(false);
   const [noticeDate, setNoticeDate] = useState("");
+  const [guidanceTopic, setGuidanceTopic] = useState("");
+  const [customGuidanceTopic, setCustomGuidanceTopic] = useState("");
+  const [customGuidanceOpen, setCustomGuidanceOpen] = useState(false);
   const [labKeys, setLabKeys] = useState<LabTestKey[]>([]);
   const [plainLab, setPlainLab] = useState(false);
   const [customLines, setCustomLines] = useState<string[]>(emptyLabLines);
@@ -82,10 +86,15 @@ export function SendFlow() {
 
   const selected = templateId ? getTemplate(templateId) : null;
   const template = selected;
+  const guidance = selected?.id === GUIDANCE_TEMPLATE_ID;
+  const guidanceValue = (customGuidanceTopic.trim() || guidanceTopic).replace(/\s+/g, " ").trim();
+  const usingCustomGuidance = customGuidanceTopic.trim().length > 0;
+  const lab = selected ? isLabTemplate(selected.id) : false;
+  const pendingGuidanceMessage = selected && isGuidanceSendLocked(selected.id) ? GUIDANCE_PENDING_MESSAGE : "";
   const typedLines = normalizeLabLines(customLines);
   const usingCustom = typedLines.length > 0;
   const labLines = usingCustom ? typedLines : orderedLabTests(labKeys).map((item) => item.line);
-  const pendingLabMessage = selected?.needsConsultation && labLines.length > 0 && !labTemplateId(labLines.length)
+  const pendingLabMessage = lab && labLines.length > 0 && !labTemplateId(labLines.length)
     ? labPendingMessage(labLines.length)
     : "";
 
@@ -156,6 +165,12 @@ export function SendFlow() {
     setCustomOpen(false);
   }
 
+  function clearGuidance() {
+    setGuidanceTopic("");
+    setCustomGuidanceTopic("");
+    setCustomGuidanceOpen(false);
+  }
+
   function goHome() {
     setArea("home");
     setStep("phone");
@@ -164,6 +179,7 @@ export function SendFlow() {
     setName("");
     setCustomer(null);
     setTemplateId(null);
+    clearGuidance();
     setLabKeys([]);
     setPlainLab(false);
     clearCustom();
@@ -200,6 +216,7 @@ export function SendFlow() {
         customer?: Customer;
       }>("/api/customers/lookup", { pin, phone });
       setTemplateId(null);
+      clearGuidance();
       setLabKeys([]);
       setPlainLab(false);
       clearCustom();
@@ -265,7 +282,11 @@ export function SendFlow() {
       setError("Chọn ngày");
       return;
     }
-    if (selected?.needsConsultation && !plainLab && labLines.length === 0) {
+    if (guidance && (!guidanceValue || guidanceValue.length > 30)) {
+      setError("Chọn hoặc nhập nội dung hướng dẫn từ 1 đến 30 ký tự");
+      return;
+    }
+    if (lab && !plainLab && labLines.length === 0) {
       setError("Chọn ít nhất một xét nghiệm, nhập XN khác, hoặc bấm Đã tích XN");
       return;
     }
@@ -278,6 +299,10 @@ export function SendFlow() {
 
   async function send() {
     if (!template || !customer) return;
+    if (pendingGuidanceMessage) {
+      setError(pendingGuidanceMessage);
+      return;
+    }
     if (isConsultationSendLocked(template.id) || (selected && isConsultationSendLocked(selected.id))) {
       setError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.");
       return;
@@ -299,11 +324,12 @@ export function SendFlow() {
         templateId: template.id,
         noticeDate: toNoticeDate(noticeDate),
         labTests:
-          selected?.needsConsultation && !plainLab && !usingCustom
+          lab && !plainLab && !usingCustom
             ? orderedLabTests(labKeys).map((item) => item.key)
             : undefined,
-        customLines: selected?.needsConsultation && !plainLab && usingCustom ? typedLines : undefined,
-        plainLab: selected?.needsConsultation ? plainLab : undefined,
+        customLines: lab && !plainLab && usingCustom ? typedLines : undefined,
+        plainLab: lab ? plainLab : undefined,
+        guidanceTopic: guidance ? guidanceValue : undefined,
       });
       setResult(payload);
       if (typeof payload.balanceVnd === "number") setBalance(payload.balanceVnd);
@@ -317,6 +343,7 @@ export function SendFlow() {
   }
 
   function sendAnother() {
+    clearGuidance();
     setPhone("");
     setName("");
     setCustomer(null);
@@ -337,8 +364,9 @@ export function SendFlow() {
     customerName: customer?.name ?? "",
     customerCode: customer?.customerCode ?? "",
     noticeDate: toNoticeDate(noticeDate),
-    consultationType: selected?.needsConsultation ? LAB_CONSULTATION_TYPE : "",
-    labLines: selected?.needsConsultation && !plainLab ? labLines : undefined,
+    consultationType: guidance ? GUIDANCE_CONSULTATION_TYPE : lab ? LAB_CONSULTATION_TYPE : "",
+    guidanceTopic: guidance ? guidanceValue : undefined,
+    labLines: lab && !plainLab ? labLines : undefined,
   };
 
   return (
@@ -525,6 +553,7 @@ export function SendFlow() {
                 onClick={() => {
                   if (locked) return;
                   setTemplateId(item.id);
+                  clearGuidance();
                   setLabKeys([]);
                   setPlainLab(false);
                   clearCustom();
@@ -533,9 +562,9 @@ export function SendFlow() {
                 }}
               >
                 <span className="min-w-0 flex-1">
-                  {item.needsConsultation ? (
+                  {isLabTemplate(item.id) || isGuidanceSendLocked(item.id) ? (
                     <span className="mb-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                      Chọn loại xét nghiệm
+                      {isGuidanceSendLocked(item.id) ? "Đang chờ duyệt" : "Chọn loại xét nghiệm"}
                     </span>
                   ) : null}
                   <span className="block text-base font-semibold">{item.title}</span>
@@ -569,7 +598,70 @@ export function SendFlow() {
               onChange={(event) => setNoticeDate(event.target.value)}
             />
           </Field>
-          {selected.needsConsultation ? (
+          {guidance ? (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium">Chọn nội dung hướng dẫn</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {GUIDANCE_TOPICS.map((topic) => {
+                  const checked = guidanceTopic === topic;
+                  return (
+                    <button
+                      key={topic}
+                      type="button"
+                      aria-pressed={checked}
+                      className={`min-h-12 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
+                        checked ? "border-primary bg-primary text-white" : "border-black bg-white"
+                      }`}
+                      onClick={() => {
+                        setGuidanceTopic(topic);
+                        setCustomGuidanceTopic("");
+                        setCustomGuidanceOpen(false);
+                      }}
+                    >
+                      {topic}
+                    </button>
+                  );
+                })}
+              </div>
+              <hr className="border-dashed border-black/35" />
+              <button
+                type="button"
+                aria-expanded={customGuidanceOpen}
+                aria-controls="custom-guidance-content"
+                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
+                  usingCustomGuidance ? "border-primary bg-primary text-white" : "border-black bg-white"
+                }`}
+                onClick={() => setCustomGuidanceOpen((open) => !open)}
+              >
+                Các Hướng dẫn khác
+                <ChevronRight className={`size-5 shrink-0 transition-transform ${customGuidanceOpen ? "rotate-90" : ""}`} />
+              </button>
+              {customGuidanceOpen ? (
+                <div id="custom-guidance-content" className="space-y-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <Label htmlFor="custom-guidance-topic">Nội dung hướng dẫn</Label>
+                    <span className="text-xs text-muted-foreground">{customGuidanceTopic.length}/30</span>
+                  </div>
+                  <Input
+                    id="custom-guidance-topic"
+                    maxLength={30}
+                    value={customGuidanceTopic}
+                    placeholder="Nhập nội dung hướng dẫn"
+                    onChange={(event) => {
+                      setGuidanceTopic("");
+                      setCustomGuidanceTopic(event.target.value.slice(0, 30));
+                    }}
+                  />
+                </div>
+              ) : null}
+              {pendingGuidanceMessage ? (
+                <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+                  {pendingGuidanceMessage}
+                </p>
+              ) : null}
+            </fieldset>
+          ) : null}
+          {lab ? (
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium">Mỗi xét nghiệm một dòng</legend>
               <div className="grid grid-cols-2 gap-2">
@@ -694,6 +786,11 @@ export function SendFlow() {
           <div className="flex justify-center">
             <MessagePreview template={template} values={previewValues} />
           </div>
+          {pendingGuidanceMessage ? (
+            <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+              {pendingGuidanceMessage}
+            </p>
+          ) : null}
           {pendingLabMessage ? (
             <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
               {pendingLabMessage}
@@ -707,10 +804,10 @@ export function SendFlow() {
           <Button
             className="w-full"
             type="button"
-            disabled={loading || !canAffordMessage(balance) || Boolean(pendingLabMessage)}
+            disabled={loading || !canAffordMessage(balance) || Boolean(pendingLabMessage) || Boolean(pendingGuidanceMessage)}
             onClick={send}
           >
-            {loading ? "Đang gửi..." : "Gửi Zalo"}
+            {loading ? "Đang gửi..." : pendingGuidanceMessage ? "Đang chờ Zalo duyệt" : "Gửi Zalo"}
           </Button>
         </section>
       ) : null}
@@ -742,6 +839,7 @@ export function SendFlow() {
               setResult(null);
               setError("");
               setTemplateId(null);
+              clearGuidance();
               setLabKeys([]);
               setPlainLab(false);
               clearCustom();
@@ -940,6 +1038,7 @@ const HISTORY_STATUS: Record<
 };
 
 function sentSubject(item: HistoryItem) {
+  if (item.preview?.guidanceTopic) return item.preview.guidanceTopic;
   const lines = item.preview?.labLines?.filter(Boolean) ?? [];
   if (lines.length) return lines.join(", ");
   if (item.templateId === PLAIN_LAB_TEMPLATE_ID) return LAB_CONSULTATION_TYPE;

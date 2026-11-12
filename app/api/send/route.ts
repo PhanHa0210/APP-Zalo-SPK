@@ -6,7 +6,10 @@ import { getSupabase } from "@/lib/supabase";
 import { canAffordMessage } from "@/lib/money";
 import {
   getTemplate,
+  GUIDANCE_PENDING_MESSAGE,
+  GUIDANCE_TEMPLATE_ID,
   isConsultationSendLocked,
+  isGuidanceSendLocked,
   isLabTemplate,
   isLabTestKey,
   labPendingMessage,
@@ -18,7 +21,7 @@ import {
   templateData,
   type LabTestKey,
 } from "@/lib/templates";
-import { assertNoticeDate, assertPin } from "@/lib/validators";
+import { assertLabel, assertNoticeDate, assertPin } from "@/lib/validators";
 import {
   getAccessToken,
   isTokenError,
@@ -113,23 +116,30 @@ export async function POST(request: Request) {
     if (requested.id === "662160" || requested.id === "662159") {
       throw new AppError("Mẫu tư vấn cũ không còn dùng. Chọn lại mẫu xét nghiệm.", "VALIDATION", 400);
     }
+    if (isGuidanceSendLocked(requested.id)) {
+      throw new AppError(GUIDANCE_PENDING_MESSAGE, "VALIDATION", 400);
+    }
+    const guidanceTopic = requested.id === GUIDANCE_TEMPLATE_ID
+      ? assertLabel(requireText(body.guidanceTopic, "Chọn hoặc nhập nội dung hướng dẫn"), "Nội dung hướng dẫn")
+      : undefined;
     const noticeDate = assertNoticeDate(requireText(body.noticeDate, "Chọn ngày"));
-    const plainLab = requested.needsConsultation && body.plainLab === true;
+    const lab = isLabTemplate(requested.id);
+    const plainLab = lab && body.plainLab === true;
     const customLines =
-      requested.needsConsultation && !plainLab && Array.isArray(body.customLines)
+      lab && !plainLab && Array.isArray(body.customLines)
         ? requireCustomLines(body.customLines)
         : [];
     const labKeys =
-      requested.needsConsultation && !plainLab && customLines.length === 0 ? requireLabKeys(body.labTests) : [];
+      lab && !plainLab && customLines.length === 0 ? requireLabKeys(body.labTests) : [];
     const labLines = customLines.length > 0 ? customLines : orderedLabTests(labKeys).map((item) => item.line);
     const template = plainLab
       ? getTemplate(PLAIN_LAB_TEMPLATE_ID)
-      : requested.needsConsultation
+      : lab
         ? getTemplate(labTemplateId(labLines.length) ?? "")
         : requested;
     if (!template) {
       throw new AppError(
-        requested.needsConsultation ? labPendingMessage(labLines.length) : "Mẫu tin không có trong ứng dụng",
+        lab ? labPendingMessage(labLines.length) : "Mẫu tin không có trong ứng dụng",
         "VALIDATION",
         400,
       );
@@ -137,7 +147,8 @@ export async function POST(request: Request) {
     if (isConsultationSendLocked(template.id)) {
       throw new AppError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.", "VALIDATION", 400);
     }
-    const consultationType = isLabTemplate(template.id) ? labLines.join("\n") : null;
+    // Cột consultation_type lưu nội dung biến đổi để dựng lại bản xem trước.
+    const consultationType = isLabTemplate(template.id) ? labLines.join("\n") : guidanceTopic ?? null;
 
     const supabase = getSupabase();
     const customer = await findCustomer(supabase, phone);
@@ -149,6 +160,7 @@ export async function POST(request: Request) {
       customerName: customer.name,
       customerCode: customer.customer_code,
       noticeDate,
+      guidanceTopic,
       labLines,
     };
     const data = templateData(template, values);
