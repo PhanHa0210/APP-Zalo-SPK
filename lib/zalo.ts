@@ -309,7 +309,7 @@ export async function getMessageStatus(
 
   let payload: {
     error?: number;
-    data?: { status?: number; delivery_time?: string };
+    data?: { status?: number | string; delivery_time?: string };
   };
   try {
     payload = await response.json();
@@ -324,15 +324,40 @@ export async function getMessageStatus(
     return { state: "unknown", deliveryTime: null, tokenExpired: false };
   }
 
-  const status = Number(payload.data?.status);
-  if (status === 1) {
+  const status = payload.data?.status;
+  if (status === 1 || status === "1") {
     return {
       state: "delivered",
       deliveryTime: payload.data?.delivery_time ?? null,
       tokenExpired: false,
     };
   }
-  if (status === 0) return { state: "pending", deliveryTime: null, tokenExpired: false };
-  if (status === -1) return { state: "missing", deliveryTime: null, tokenExpired: false };
+  if (status === 0 || status === "0") return { state: "pending", deliveryTime: null, tokenExpired: false };
+  if (status === -1 || status === "-1") return { state: "missing", deliveryTime: null, tokenExpired: false };
   return { state: "unknown", deliveryTime: null, tokenExpired: false };
+}
+
+export async function getMessageStatuses(messages: readonly { phone: string; msgId: string | null }[]) {
+  const checks = Array<DeliveryCheck | null>(messages.length).fill(null);
+  const targets = messages.flatMap(({ phone, msgId }, index) => msgId ? [{ phone, msgId, index }] : []);
+  if (!targets.length) return checks;
+
+  async function checkStatuses(token: string, batchTargets: typeof targets) {
+    const batchSize = 25;
+    for (let start = 0; start < batchTargets.length; start += batchSize) {
+      await Promise.all(batchTargets.slice(start, start + batchSize).map(async ({ phone, msgId, index }) => {
+        checks[index] = await getMessageStatus(token, msgId, phone);
+      }));
+    }
+  }
+
+  try {
+    await checkStatuses(await getAccessToken(), targets);
+    const expired = targets.filter(({ index }) => checks[index]?.tokenExpired);
+    if (expired.length) await checkStatuses(await getAccessToken(true), expired);
+  } catch {
+    // Keep any delivery states fetched before a token error.
+    return checks;
+  }
+  return checks;
 }

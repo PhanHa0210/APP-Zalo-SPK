@@ -4,7 +4,7 @@
 
 ## Luồng lễ tân
 
-Trang chủ có hai lối: **Gửi tin** và **Tra cứu**. Mở app thì nhập mã PIN 4 số một lần. Đóng tab hoặc bấm **Khóa app** thì nhập lại. Form gửi và tra cứu không hỏi PIN nữa.
+Nhập PIN 4 số khi mở app. Trên desktop, app mở thẳng ô nhập SĐT và đặt ô **Tra cứu** dưới ví. Trên điện thoại, trang chủ có **Gửi tin**, **Xem các tin trong ngày** và **Tra cứu**. Khi đóng tab, nhập lại PIN ở lần mở tiếp theo.
 
 Gửi tin:
 

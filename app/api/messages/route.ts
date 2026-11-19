@@ -4,7 +4,7 @@ import { requirePhone } from "@/lib/input";
 import { getSupabase } from "@/lib/supabase";
 import { getTemplate, previewConsultation } from "@/lib/templates";
 import { assertPin } from "@/lib/validators";
-import { getAccessToken, getMessageStatus, type DeliveryCheck } from "@/lib/zalo";
+import { getMessageStatuses, type DeliveryCheck } from "@/lib/zalo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ type MessageRow = {
 
 const STATUS_LABEL: Record<DeliveryCheck["state"] | "failed", string> = {
   delivered: "Đã tới máy khách",
-  pending: "Zalo đã nhận, chưa tới máy",
+  pending: "Đang gửi",
   missing: "Không thấy tin trên Zalo",
   unknown: "Zalo đã nhận lệnh. Chưa kiểm tra được máy khách",
   failed: "Không gửi được",
@@ -99,34 +99,10 @@ export async function POST(request: Request) {
     }
 
     const rows = (data ?? []) as MessageRow[];
-    let token: string | null = null;
-    try {
-      token = await getAccessToken();
-    } catch {
-      token = null;
-    }
-
-    const checks = await Promise.all(
-      rows.map((row) =>
-        row.status === "sent" && row.msg_id && token
-          ? getMessageStatus(token, row.msg_id, phone)
-          : Promise.resolve(null),
-      ),
-    );
-
-    if (token && checks.some((item) => item?.tokenExpired)) {
-      try {
-        token = await getAccessToken(true);
-        await Promise.all(
-          rows.map(async (row, index) => {
-            if (!checks[index]?.tokenExpired || !row.msg_id || !token) return;
-            checks[index] = await getMessageStatus(token, row.msg_id, phone);
-          }),
-        );
-      } catch {
-        token = null;
-      }
-    }
+    const checks = await getMessageStatuses(rows.map((row) => ({
+      phone,
+      msgId: row.status === "sent" ? row.msg_id : null,
+    })));
 
     const messages = rows.map((row, index) => {
       const template = getTemplate(row.template_id);

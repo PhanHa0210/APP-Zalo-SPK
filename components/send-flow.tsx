@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, Pencil, Search, X } from "lucide-react";
 import { post, type ApiError } from "@/components/api";
 import { ClinicHeader } from "@/components/clinic-header";
+import { DailyMessageList } from "@/components/daily-messages";
 import { MessagePreview } from "@/components/message-preview";
+import { MESSAGE_STATUS, type MessageState } from "@/components/message-status";
 import { useSession } from "@/components/pin-gate";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -21,16 +23,16 @@ type Customer = {
   phone: string;
 };
 
-type Area = "home" | "send" | "lookup";
-type Step = "phone" | "customer" | "template" | "details" | "confirm" | "done";
-type LookupStep = "phone" | "result";
+const DESKTOP_QUERY = "(min-width: 64rem)";
+const SEND_NOTIFICATION_MS = 4000;
+
+type Area = "home" | "send" | "lookup" | "daily";
+type Step = "phone" | "customer" | "template" | "details" | "confirm";
 
 type SendResult = {
   msgId: string;
-  trackingId: string;
   customer: Customer;
   balanceVnd: number | null;
-  quota: { dailyQuota?: string; remainingQuota?: string } | null;
 };
 
 type HistoryItem = {
@@ -41,7 +43,7 @@ type HistoryItem = {
   sentDate?: string | null;
   sentTime?: string | null;
   msgId: string | null;
-  state: "delivered" | "pending" | "missing" | "unknown" | "failed";
+  state: MessageState;
   statusLabel: string;
   deliveryAt: string | null;
   errorMessage: string | null;
@@ -58,9 +60,9 @@ type HistoryItem = {
 
 export function SendFlow() {
   const { pin, logout } = useSession();
+  const [desktop, setDesktop] = useState(false);
   const [area, setArea] = useState<Area>("home");
   const [step, setStep] = useState<Step>("phone");
-  const [lookupStep, setLookupStep] = useState<LookupStep>("phone");
   const [templateId, setTemplateId] = useState<TemplateId | null>(null);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
@@ -77,11 +79,9 @@ export function SendFlow() {
   const [customOpen, setCustomOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<SendResult | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyError, setHistoryError] = useState("");
-  const [historyNonce, setHistoryNonce] = useState(0);
+  const [sendNotification, setSendNotification] = useState<{ msgId: string; customer: Customer } | null>(null);
+  const [recentRecipient, setRecentRecipient] = useState<Customer | null>(null);
+  const [sendRevision, setSendRevision] = useState(0);
   const [noZaloPhone, setNoZaloPhone] = useState("");
 
   const selected = templateId ? getTemplate(templateId) : null;
@@ -97,6 +97,23 @@ export function SendFlow() {
   const pendingLabMessage = lab && labLines.length > 0 && !labTemplateId(labLines.length)
     ? labPendingMessage(labLines.length)
     : "";
+
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_QUERY);
+    const update = () => {
+      setDesktop(media.matches);
+      if (media.matches) setArea("send");
+    };
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!sendNotification) return;
+    const timer = window.setTimeout(() => setSendNotification(null), SEND_NOTIFICATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [sendNotification]);
 
   useEffect(() => {
     setNoticeDate(todayInputValue());
@@ -125,30 +142,6 @@ export function SendFlow() {
     return () => window.removeEventListener("keydown", onKey);
   }, [noZaloPhone]);
 
-  useEffect(() => {
-    if (area !== "lookup" || lookupStep !== "result") return;
-    let ignore = false;
-    setHistoryLoading(true);
-    setHistoryError("");
-    post<{ messages: HistoryItem[]; customer: Customer | null }>("/api/messages", { pin, phone })
-      .then((payload) => {
-        if (ignore) return;
-        setHistory(payload.messages);
-        setCustomer(payload.customer);
-      })
-      .catch((caught: ApiError) => {
-        if (ignore) return;
-        setHistory([]);
-        setHistoryError(caught.message || "Không xem được tin đã gửi");
-      })
-      .finally(() => {
-        if (!ignore) setHistoryLoading(false);
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [area, lookupStep, phone, pin, historyNonce]);
-
   function fail(caught: unknown) {
     const reason = caught as ApiError;
     if (reason.code === "PIN") logout();
@@ -173,32 +166,14 @@ export function SendFlow() {
 
   function goHome() {
     setArea("home");
-    setStep("phone");
-    setLookupStep("phone");
-    setPhone("");
-    setName("");
-    setCustomer(null);
-    setTemplateId(null);
-    clearGuidance();
-    setLabKeys([]);
-    setPlainLab(false);
-    clearCustom();
-    setResult(null);
-    setError("");
-    setHistory([]);
-    setHistoryError("");
-    setExisted(false);
+    resetSendForm();
+    setRecentRecipient(null);
     setNoZaloPhone("");
   }
 
   function openSend() {
     goHome();
     setArea("send");
-  }
-
-  function openLookup() {
-    goHome();
-    setArea("lookup");
   }
 
   async function lookup(event: FormEvent) {
@@ -235,19 +210,6 @@ export function SendFlow() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function searchLookup(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    if (!normalizePhone(phone)) {
-      setError("Số điện thoại Việt Nam chưa đúng");
-      return;
-    }
-    setCustomer(null);
-    setHistory([]);
-    setLookupStep("result");
-    setHistoryNonce((value) => value + 1);
   }
 
   async function saveCustomer(event: FormEvent) {
@@ -331,18 +293,19 @@ export function SendFlow() {
         plainLab: lab ? plainLab : undefined,
         guidanceTopic: guidance ? guidanceValue : undefined,
       });
-      setResult(payload);
       if (typeof payload.balanceVnd === "number") setBalance(payload.balanceVnd);
-      setCustomer(payload.customer);
-      setStep("done");
+      setRecentRecipient(payload.customer);
+      setSendNotification({ msgId: payload.msgId, customer: payload.customer });
+      resetSendForm();
     } catch (caught) {
       fail(caught);
     } finally {
       setLoading(false);
+      setSendRevision((value) => value + 1);
     }
   }
 
-  function sendAnother() {
+  function resetSendForm() {
     clearGuidance();
     setPhone("");
     setName("");
@@ -351,13 +314,28 @@ export function SendFlow() {
     setPlainLab(false);
     clearCustom();
     setNoticeDate(todayInputValue());
-    setResult(null);
     setError("");
-    setHistory([]);
-    setHistoryError("");
     setTemplateId(null);
     setExisted(false);
     setStep("phone");
+  }
+
+  function chooseAnotherTemplate(recipient: Customer) {
+    setPhone(recipient.phone);
+    setCustomer(recipient);
+    setExisted(true);
+    setError("");
+    setTemplateId(null);
+    clearGuidance();
+    setLabKeys([]);
+    setPlainLab(false);
+    clearCustom();
+    setStep("template");
+  }
+
+  function syncCustomer(updated: Customer) {
+    setCustomer((current) => current?.phone === updated.phone ? updated : current);
+    setRecentRecipient((current) => current?.phone === updated.phone ? updated : current);
   }
 
   const previewValues = {
@@ -369,9 +347,9 @@ export function SendFlow() {
     labLines: lab && !plainLab ? labLines : undefined,
   };
 
-  return (
+  const workflow = (
     <main
-      className={`mx-auto min-h-dvh w-full max-w-[430px] px-4 pt-[max(1rem,env(safe-area-inset-top))] ${
+      className={`mx-auto min-h-dvh w-full max-w-[430px] px-4 pt-[max(1rem,env(safe-area-inset-top))] lg:col-start-2 lg:row-start-1 ${
         typeof balance === "number"
           ? "pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-8"
           : "pb-[max(2rem,env(safe-area-inset-bottom))]"
@@ -379,7 +357,7 @@ export function SendFlow() {
     >
       <ClinicHeader />
 
-      {area === "send" && step !== "done" ? <StepBar step={step} /> : null}
+      {area === "send" && (!desktop || step === "details" || step === "confirm") ? <StepBar step={step} /> : null}
 
       {error ? (
         <p className="mb-3 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
@@ -387,8 +365,8 @@ export function SendFlow() {
         </p>
       ) : null}
 
-      {area === "home" ? (
-        <section className="space-y-3">
+      {area === "home" && !desktop ? (
+        <section className="space-y-3 lg:hidden">
           <h2 className="text-lg font-semibold">Chọn việc cần làm</h2>
           <button
             type="button"
@@ -406,7 +384,15 @@ export function SendFlow() {
           <button
             type="button"
             className="flex w-full items-center gap-3 rounded-xl border border-black bg-white p-5 text-left shadow-sm touch-manipulation"
-            onClick={openLookup}
+            onClick={() => setArea("daily")}
+          >
+            <span className="min-w-0 flex-1 text-lg font-bold text-primary">Xem các tin trong ngày</span>
+            <ChevronRight className="size-5 shrink-0" />
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 rounded-xl border border-black bg-white p-5 text-left shadow-sm touch-manipulation"
+            onClick={() => setArea("lookup")}
           >
             <span className="min-w-0 flex-1">
               <span className="block text-lg font-bold text-primary">Tra cứu</span>
@@ -416,19 +402,14 @@ export function SendFlow() {
             </span>
             <ChevronRight className="size-5 shrink-0" />
           </button>
-          <button
-            type="button"
-            className="flex h-12 w-full items-center justify-center rounded-xl border border-black bg-white text-sm font-semibold touch-manipulation"
-            onClick={logout}
-          >
-            Khóa app
-          </button>
         </section>
       ) : null}
 
       {area === "send" && step === "phone" ? (
         <form className="space-y-4" onSubmit={lookup}>
-          <Back label="Tìm khách" to="Trang chủ" onBack={goHome} />
+          {desktop ? (
+            <h2 className="text-lg font-semibold">Gửi tin Zalo</h2>
+          ) : <Back label="Tìm khách" to="Trang chủ" onBack={goHome} />}
           <Field label="Số điện thoại" htmlFor="phone">
             <Input
               id="phone"
@@ -437,12 +418,24 @@ export function SendFlow() {
               placeholder="0912 345 678"
               value={phone}
               disabled={loading}
+              autoFocus={desktop}
               onChange={(event) => setPhone(event.target.value)}
             />
           </Field>
           <Button className="w-full" disabled={loading}>
             {loading ? "Đang tìm..." : "Tìm hồ sơ"}
           </Button>
+          {recentRecipient && !phone && !loading ? (
+            <Button
+              type="button"
+              variant="secondary"
+              className="h-auto w-full flex-col gap-0.5 whitespace-normal py-2.5 text-center text-sm"
+              onClick={() => chooseAnotherTemplate(recentRecipient)}
+            >
+              <span>Gửi tiếp cho {recentRecipient.name}</span>
+              <span className="text-xs font-normal text-muted-foreground">{readablePhone(recentRecipient.phone)}</span>
+            </Button>
+          ) : null}
           {loading ? (
             <div className="lookup-status space-y-2" role="status" aria-live="polite">
               <div className="h-1 overflow-hidden rounded-full bg-primary/15">
@@ -454,41 +447,12 @@ export function SendFlow() {
         </form>
       ) : null}
 
-      {area === "lookup" && lookupStep === "phone" ? (
-        <form className="space-y-4" onSubmit={searchLookup}>
-          <Back label="Tra cứu tin đã gửi" to="Trang chủ" onBack={goHome} />
-          <Field label="Số điện thoại" htmlFor="lookup-phone">
-            <Input
-              id="lookup-phone"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="0912 345 678"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-            />
-          </Field>
-          <Button className="w-full">Xem tin đã gửi</Button>
-        </form>
-      ) : null}
+      {area === "lookup" && !desktop ? <MessageLookup onBack={goHome} onCustomerUpdated={syncCustomer} /> : null}
 
-      {area === "lookup" && lookupStep === "result" ? (
+      {area === "daily" && !desktop ? (
         <section className="space-y-3">
-          <Back
-            label="Tin đã gửi"
-            to="Đổi số"
-            onBack={() => {
-              setError("");
-              setLookupStep("phone");
-            }}
-          />
-          {customer ? <CustomerCard customer={customer} onUpdated={setCustomer} /> : null}
-          <HistoryList
-            phone={customer?.phone || phone}
-            items={history}
-            loading={historyLoading}
-            error={historyError}
-            onRefresh={() => setHistoryNonce((value) => value + 1)}
-          />
+          <Back to="Trang chủ" onBack={goHome} />
+          <DailyMessageList sendRevision={sendRevision} mobile />
         </section>
       ) : null}
 
@@ -497,10 +461,7 @@ export function SendFlow() {
           <Back
             label="Khách chưa có hồ sơ"
             to="Đổi số"
-            onBack={() => {
-              setError("");
-              setStep("phone");
-            }}
+            onBack={resetSendForm}
           />
           <Card>
             <CardContent className="pt-4 text-sm">
@@ -524,22 +485,13 @@ export function SendFlow() {
 
       {area === "send" && step === "template" && customer ? (
         <section className="space-y-3">
-          <Back
-            label="Chọn tin cần gửi"
-            to="Đổi số"
-            onBack={() => {
-              setError("");
-              setStep("phone");
-            }}
-          />
+          <Back to="Đổi số" onBack={resetSendForm} />
           <CustomerCard
             customer={customer}
             note={existed ? "Hồ sơ đã có." : "Đã lưu hồ sơ và cấp mã KH."}
             onUpdated={setCustomer}
           />
-          <p className="text-sm text-muted-foreground">
-            Mỗi tin qua SĐT tính {formatVnd(MESSAGE_PRICE_VND)}, đã gồm thuế.
-          </p>
+          <h2 className="px-0.5 pt-1 text-sm font-semibold tracking-wide">CHỌN MỤC TIN NHẮN CẦN GỬI</h2>
           {sendableTemplates().map((item) => {
             const locked = isConsultationSendLocked(item.id);
             return (
@@ -812,48 +764,6 @@ export function SendFlow() {
         </section>
       ) : null}
 
-      {area === "send" && step === "done" && result && template ? (
-        <section className="space-y-4">
-          <Card>
-            <CardContent className="space-y-2 pt-4">
-              <p className="flex items-center gap-2 text-lg font-semibold text-primary">
-                <Check className="size-5" />
-                Đã gửi tới Zalo khách
-              </p>
-              <p>{template.title}</p>
-              <p>
-                {result.customer.name} · {result.customer.customerCode}
-              </p>
-              <p className="text-sm text-muted-foreground">Mã tin {result.msgId}</p>
-              {result.quota?.remainingQuota ? (
-                <p className="text-sm text-muted-foreground">
-                  Còn {result.quota.remainingQuota} tin trong hạn mức hôm nay
-                </p>
-              ) : null}
-            </CardContent>
-          </Card>
-          <Button className="w-full" onClick={sendAnother}>
-            Gửi khách khác
-          </Button>
-          <Button className="w-full border border-black bg-white text-foreground" variant="secondary" onClick={() => {
-              setResult(null);
-              setError("");
-              setTemplateId(null);
-              clearGuidance();
-              setLabKeys([]);
-              setPlainLab(false);
-              clearCustom();
-              setStep("template");
-            }}
-          >
-            Gửi tin khác cho khách này
-          </Button>
-          <button type="button" className="flex h-12 w-full items-center justify-center gap-1 rounded-xl border border-black bg-white text-base font-semibold touch-manipulation" onClick={goHome}>
-            <ChevronLeft className="size-5" />
-            Về trang chủ
-          </button>
-        </section>
-      ) : null}
       {noZaloPhone ? (
         <div
           className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 px-4"
@@ -877,38 +787,50 @@ export function SendFlow() {
           </div>
         </div>
       ) : null}
-      <BalanceBar balance={balance} />
     </main>
+  );
+
+  return (
+    <div className="lg:mx-auto lg:grid lg:max-w-[96rem] lg:grid-cols-[minmax(22rem,1fr)_minmax(0,430px)_minmax(11rem,1fr)] lg:gap-4 lg:px-4">
+      {desktop ? <DailyMessageList sendRevision={sendRevision} /> : null}
+      {workflow}
+      {desktop ? (
+        <aside className="hidden w-full min-w-0 max-w-60 self-start lg:sticky lg:top-[max(1.25rem,env(safe-area-inset-top))] lg:col-start-3 lg:row-start-1 lg:mt-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)] lg:block">
+          <div className="space-y-3">
+            <BalanceBar balance={balance} desktop />
+            <MessageLookup desktop onCustomerUpdated={syncCustomer} />
+          </div>
+        </aside>
+      ) : <BalanceBar balance={balance} />}
+      <div
+        className="pointer-events-none fixed inset-x-4 top-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] z-40 flex justify-center"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {sendNotification ? (
+          <div
+            key={sendNotification.msgId}
+            className="send-notification flex w-full max-w-sm items-center gap-3 rounded-2xl border border-t-4 border-emerald-300 border-t-emerald-600 bg-white px-4 py-3.5 shadow-[0_16px_40px_rgba(6,78,59,0.28)] sm:px-5"
+            style={{ animationDuration: `${SEND_NOTIFICATION_MS}ms` }}
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-700 text-white">
+              <Check className="size-5" strokeWidth={3} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-base font-bold leading-tight text-emerald-950 sm:text-lg">Đã gửi tin nhắn</p>
+              <p className="mt-0.5 wrap-anywhere text-sm text-secondary-foreground">
+                {sendNotification.customer.name} · {readablePhone(sendNotification.customer.phone)}
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
-function useDeskWalletTop() {
-  const [top, setTop] = useState<number | null>(null);
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 1024px)");
-    const rest = 104;
-    const high = 20;
-    const sync = () => {
-      if (!query.matches) {
-        setTop(null);
-        return;
-      }
-      setTop(Math.max(high, rest - window.scrollY));
-    };
-    sync();
-    query.addEventListener("change", sync);
-    window.addEventListener("scroll", sync, { passive: true });
-    window.addEventListener("resize", sync);
-    return () => {
-      query.removeEventListener("change", sync);
-      window.removeEventListener("scroll", sync);
-      window.removeEventListener("resize", sync);
-    };
-  }, []);
-  return top;
-}
-
-function BalanceBar({ balance }: { balance: number | null | undefined }) {
+function BalanceBar({ balance, desktop = false }: { balance: number | null | undefined; desktop?: boolean }) {
   if (typeof balance !== "number") return null;
   const low = isLowBalance(balance);
   const short = !canAffordMessage(balance);
@@ -916,16 +838,13 @@ function BalanceBar({ balance }: { balance: number | null | undefined }) {
   const messagesLeft = new Intl.NumberFormat("vi-VN").format(Math.max(0, Math.floor(balance / MESSAGE_PRICE_VND)));
   const title = short ? "Không đủ tiền gửi" : low ? "Sắp hết tiền" : "Số dư gửi tin";
   const note = alert ? "Báo nạp tiền" : `Còn khoảng ${messagesLeft} tin`;
-  const deskTop = useDeskWalletTop();
-
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-20 flex justify-center lg:inset-auto lg:top-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)] lg:left-[calc(50%+215px+1rem)]"
-      style={deskTop === null ? undefined : { top: `max(${deskTop}px, env(safe-area-inset-top))` }}
+      className={desktop ? undefined : "fixed inset-x-0 bottom-0 z-20 flex justify-center lg:hidden"}
     >
       <div
         role={low ? "alert" : "status"}
-        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:w-60 lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:pb-3 lg:shadow-[0_12px_32px_rgba(24,24,27,0.12)] ${
+        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:max-w-60 lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:pb-3 lg:shadow-[0_12px_32px_rgba(24,24,27,0.12)] ${
           alert ? "border-destructive/15 bg-[#fff6f7] lg:border-destructive/25" : "border-white bg-white/95 lg:border-black/10"
         }`}
       >
@@ -940,7 +859,7 @@ function BalanceBar({ balance }: { balance: number | null | undefined }) {
         </div>
         <div className="hidden lg:block">
           <p className={`text-xs font-medium ${alert ? "text-destructive" : "text-muted-foreground"}`}>{title}</p>
-          <p className={`mt-1 text-2xl font-bold leading-none tabular-nums ${alert ? "text-destructive" : "text-primary"}`}>
+          <p className={`mt-1 wrap-anywhere text-xl font-bold leading-none tabular-nums xl:text-2xl ${alert ? "text-destructive" : "text-primary"}`}>
             {formatVnd(balance)}
           </p>
           <p className={`mt-1.5 text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{note}</p>
@@ -981,7 +900,7 @@ function StepBar({ step }: { step: Step }) {
   );
 }
 
-function Back({ label, to, onBack }: { label: string; to: string; onBack: () => void }) {
+function Back({ label, to, onBack }: { label?: string; to: string; onBack: () => void }) {
   return (
     <div className="space-y-3">
       <button
@@ -992,7 +911,7 @@ function Back({ label, to, onBack }: { label: string; to: string; onBack: () => 
         <ChevronLeft className="size-5" />
         {to}
       </button>
-      <h2 className="text-lg font-semibold">{label}</h2>
+      {label ? <h2 className="text-lg font-semibold">{label}</h2> : null}
     </div>
   );
 }
@@ -1014,29 +933,6 @@ function Field({
   );
 }
 
-const HISTORY_STATUS: Record<
-  HistoryItem["state"],
-  { label: string; note: string; chip: string }
-> = {
-  delivered: { label: "Đã tới máy", note: "", chip: "bg-emerald-50 text-emerald-800" },
-  pending: {
-    label: "Chưa tới máy",
-    note: "Zalo đã nhận, máy khách chưa nhận.",
-    chip: "bg-amber-50 text-amber-950",
-  },
-  missing: {
-    label: "Không thấy tin",
-    note: "Zalo không còn tin này.",
-    chip: "bg-destructive/10 text-destructive",
-  },
-  unknown: {
-    label: "Chưa kiểm được",
-    note: "Zalo đã nhận lệnh, chưa hỏi được máy khách.",
-    chip: "bg-zinc-100 text-zinc-700",
-  },
-  failed: { label: "Không gửi được", note: "", chip: "bg-destructive/10 text-destructive" },
-};
-
 function sentSubject(item: HistoryItem) {
   if (item.preview?.guidanceTopic) return item.preview.guidanceTopic;
   const lines = item.preview?.labLines?.filter(Boolean) ?? [];
@@ -1051,6 +947,159 @@ function readablePhone(phone: string) {
   const local = displayPhone(phone).replace(/\D/g, "");
   if (local.length !== 10) return displayPhone(phone);
   return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
+}
+
+function MessageLookup({ desktop = false, onBack, onCustomerUpdated }: {
+  desktop?: boolean;
+  onBack?: () => void;
+  onCustomerUpdated: (customer: Customer) => void;
+}) {
+  const { pin, logout } = useSession();
+  const [phone, setPhone] = useState("");
+  const [searchedPhone, setSearchedPhone] = useState("");
+  const [formError, setFormError] = useState("");
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const showResults = Boolean(searchedPhone);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!desktop || !showResults || !dialog) return;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, [desktop, showResults]);
+
+  useEffect(() => {
+    if (!searchedPhone) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    post<{ messages: HistoryItem[]; customer: Customer | null }>(
+      "/api/messages", { pin, phone: searchedPhone }, controller.signal,
+    ).then((payload) => {
+      if (controller.signal.aborted) return;
+      setHistory(payload.messages);
+      setCustomer(payload.customer);
+    }).catch((caught: ApiError) => {
+      if (controller.signal.aborted) return;
+      if (caught.code === "PIN") logout();
+      setError(caught.code ? caught.message : "Không xem được tin đã gửi");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [logout, pin, revision, searchedPhone]);
+
+  function search(event: FormEvent) {
+    event.preventDefault();
+    const normalized = normalizePhone(phone);
+    if (!normalized) {
+      setFormError("Số điện thoại Việt Nam chưa đúng");
+      return;
+    }
+    setFormError("");
+    setError("");
+    setCustomer(null);
+    setHistory([]);
+    setLoading(true);
+    setSearchedPhone(normalized);
+    setRevision((value) => value + 1);
+  }
+
+  const phoneId = desktop ? "desktop-lookup-phone" : "lookup-phone";
+  const form = (
+    <form className={desktop ? "space-y-2.5" : "space-y-4"} onSubmit={search}>
+      <Label htmlFor={phoneId} className={desktop ? "sr-only" : "block"}>Số điện thoại</Label>
+      <Input
+        id={phoneId}
+        inputMode="tel"
+        autoComplete="tel"
+        placeholder={desktop ? "Nhập SĐT khách" : "0912 345 678"}
+        className={desktop ? "h-10" : undefined}
+        value={phone}
+        aria-invalid={Boolean(formError)}
+        aria-describedby={formError ? `${phoneId}-error` : undefined}
+        onChange={(event) => {
+          setPhone(event.target.value);
+          setFormError("");
+        }}
+      />
+      {formError ? <p id={`${phoneId}-error`} role="alert" className="text-xs text-destructive">{formError}</p> : null}
+      <Button type="submit" size={desktop ? "sm" : "default"} className="w-full">
+        {desktop ? <Search className="size-4" aria-hidden="true" /> : null}
+        {desktop ? "Tra cứu" : "Xem tin đã gửi"}
+      </Button>
+    </form>
+  );
+  const results = showResults ? (
+    <div className="space-y-3">
+      {customer ? (
+        <CustomerCard customer={customer} onUpdated={(updated) => {
+          setCustomer(updated);
+          onCustomerUpdated(updated);
+        }} />
+      ) : null}
+      <HistoryList
+        phone={searchedPhone}
+        items={history}
+        loading={loading}
+        error={error}
+        onRefresh={() => setRevision((value) => value + 1)}
+      />
+    </div>
+  ) : null;
+
+  if (!desktop && onBack) {
+    return showResults ? (
+      <section className="space-y-3">
+        <Back label="Tin đã gửi" to="Đổi số" onBack={() => setSearchedPhone("")} />
+        {results}
+      </section>
+    ) : (
+      <section className="space-y-4">
+        <Back label="Tra cứu tin đã gửi" to="Trang chủ" onBack={onBack} />
+        {form}
+      </section>
+    );
+  }
+
+  return (
+    <>
+      <Card className="space-y-3 border-black/10 p-3 xl:p-4">
+        <h2 className="text-sm font-semibold">Tra cứu tin đã gửi</h2>
+        {form}
+      </Card>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="lookup-panel-title"
+        className="lookup-drawer fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-[min(100%,27rem)] max-w-none overflow-hidden rounded-l-2xl bg-background text-foreground shadow-2xl backdrop:bg-black/25"
+        onClose={() => setSearchedPhone("")}
+        onClick={(event) => {
+          if (event.currentTarget === event.target) event.currentTarget.close();
+        }}
+      >
+        <div className="flex h-full flex-col">
+          <header className="flex items-center justify-between gap-3 border-b bg-white px-4 py-3">
+            <div>
+              <h2 id="lookup-panel-title" className="text-base font-semibold">Tin đã gửi</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">{readablePhone(searchedPhone)}</p>
+            </div>
+            <Button type="button" variant="secondary" size="sm" autoFocus onClick={() => dialogRef.current?.close()}>
+              <X className="size-4" aria-hidden="true" />
+              Đóng
+            </Button>
+          </header>
+          <div className="flex-1 overflow-auto overscroll-contain p-4">{results}</div>
+        </div>
+      </dialog>
+    </>
+  );
 }
 
 function HistoryList({
@@ -1088,7 +1137,7 @@ function HistoryList({
       ) : null}
       {items.map((item) => {
         const template = getTemplate(item.templateId);
-        const status = HISTORY_STATUS[item.state];
+        const status = MESSAGE_STATUS[item.state];
         return (
           <Card key={item.id} className="overflow-hidden">
             <CardContent className="space-y-3 pt-4">

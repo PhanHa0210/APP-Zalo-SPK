@@ -62,6 +62,27 @@
     }
   }
 
+  @keyframes send-notification {
+    0% { opacity: 0; transform: translateY(-1.75rem) scale(0.98); }
+    7%, 93% { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(0) scale(1); }
+  }
+
+  @keyframes lookup-drawer-in {
+    from { opacity: 0; transform: translateX(1rem); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .send-notification {
+    animation-name: send-notification;
+    animation-timing-function: ease-out;
+    animation-fill-mode: both;
+  }
+
+  .lookup-drawer[open] {
+    animation: lookup-drawer-in 180ms ease-out both;
+  }
+
   .lookup-status {
     animation: lookup-in 280ms ease-out;
   }
@@ -72,7 +93,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     .lookup-status,
-    .lookup-bar {
+    .lookup-bar,
+    .send-notification,
+    .lookup-drawer[open] {
       animation: none;
     }
 

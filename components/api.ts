@@ -1,10 +1,11 @@
 export type ApiError = Error & { code?: string };
 
-export async function post<T>(url: string, body: object): Promise<T> {
+export async function post<T>(url: string, body: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
   const payload = (await response.json()) as T & { ok: boolean; error?: string; code?: string };
   if (!payload.ok) {
