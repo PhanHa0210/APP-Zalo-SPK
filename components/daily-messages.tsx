@@ -112,7 +112,7 @@ export function DailyMessageList({ sendRevision, mobile = false }: { sendRevisio
             {current?.messages.length ? (
               <ul className="divide-y">
                 {current.messages.map((message) => (
-                  <li key={message.id} className="space-y-1 px-4 py-3">
+                  <li key={message.id} className="space-y-1 px-4 py-3 odd:bg-card even:bg-muted">
                     <div className="flex items-start justify-between gap-2">
                       <p className="min-w-0 wrap-anywhere text-sm font-semibold">{message.customerName || displayPhone(message.phone)}</p>
                       <DeliveryBadge message={message} />
@@ -152,7 +152,7 @@ export function DailyMessageList({ sendRevision, mobile = false }: { sendRevisio
               </thead>
               <tbody className="divide-y">
                 {current?.messages.map((message) => (
-                  <tr key={message.id} className="align-top hover:bg-muted/60">
+                  <tr key={message.id} className="align-top odd:bg-card even:bg-muted hover:bg-zinc-100/80">
                     <td className="px-2 py-2.5 xl:px-4">
                       <span className="whitespace-nowrap font-medium tabular-nums">{displayPhone(message.phone)}</span>
                       <time dateTime={message.sentAt} className="mt-0.5 block text-[11px] text-muted-foreground tabular-nums">
