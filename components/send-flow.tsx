@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronLeft, ChevronRight, Pencil, Search, X } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, ClipboardCheck, FlaskConical, ListChecks, Pencil, Search, X } from "lucide-react";
 import { post, type ApiError } from "@/components/api";
 import { ClinicHeader } from "@/components/clinic-header";
 import { DailyMessageList } from "@/components/daily-messages";
@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
-import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
+import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, isRulesLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
 
 type Customer = {
   name: string;
@@ -90,11 +90,12 @@ export function SendFlow() {
   const guidanceValue = (customGuidanceTopic.trim() || guidanceTopic).replace(/\s+/g, " ").trim();
   const usingCustomGuidance = customGuidanceTopic.trim().length > 0;
   const lab = selected ? isLabTemplate(selected.id) : false;
+  const combined = selected ? isRulesLabTemplate(selected.id) : false;
   const pendingGuidanceMessage = selected && isGuidanceSendLocked(selected.id) ? GUIDANCE_PENDING_MESSAGE : "";
   const typedLines = normalizeLabLines(customLines);
   const usingCustom = typedLines.length > 0;
   const labLines = usingCustom ? typedLines : orderedLabTests(labKeys).map((item) => item.line);
-  const pendingLabMessage = lab && labLines.length > 0 && !labTemplateId(labLines.length)
+  const pendingLabMessage = lab && labLines.length > 0 && !labTemplateId(labLines.length, combined)
     ? labPendingMessage(labLines.length)
     : "";
 
@@ -249,7 +250,7 @@ export function SendFlow() {
       return;
     }
     if (lab && !plainLab && labLines.length === 0) {
-      setError("Chọn ít nhất một xét nghiệm, nhập XN khác, hoặc bấm Đã tích XN");
+      setError(combined ? "Chọn ít nhất một xét nghiệm hoặc nhập XN khác" : "Chọn ít nhất một xét nghiệm, nhập XN khác, hoặc bấm Đã tích XN");
       return;
     }
     if (selected && isConsultationSendLocked(selected.id)) {
@@ -491,43 +492,52 @@ export function SendFlow() {
             note={existed ? "Hồ sơ đã có." : "Đã lưu hồ sơ và cấp mã KH."}
             onUpdated={setCustomer}
           />
-          <h2 className="px-0.5 pt-1 text-sm font-semibold tracking-wide">CHỌN MỤC TIN NHẮN CẦN GỬI</h2>
-          {sendableTemplates().map((item) => {
-            const locked = isConsultationSendLocked(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                disabled={locked}
-                className={`flex w-full items-center gap-3 rounded-xl border border-black bg-white p-4 text-left shadow-sm touch-manipulation ${
-                  locked ? "cursor-not-allowed opacity-60" : ""
-                }`}
-                onClick={() => {
-                  if (locked) return;
-                  setTemplateId(item.id);
-                  clearGuidance();
-                  setLabKeys([]);
-                  setPlainLab(false);
-                  clearCustom();
-                  setError("");
-                  setStep("details");
-                }}
-              >
-                <span className="min-w-0 flex-1">
-                  {isLabTemplate(item.id) || isGuidanceSendLocked(item.id) ? (
-                    <span className="mb-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-                      {isGuidanceSendLocked(item.id) ? "Đang chờ duyệt" : "Chọn loại xét nghiệm"}
-                    </span>
-                  ) : null}
-                  <span className="block text-base font-semibold">{item.title}</span>
-                  <span className="mt-1 block text-sm text-muted-foreground">
-                    {locked ? "Tạm khóa" : item.purpose}
-                  </span>
-                </span>
-                {locked ? null : <ChevronRight className="size-5 shrink-0" />}
-              </button>
-            );
-          })}
+          <section aria-labelledby="send-template-heading" className="space-y-2.5">
+            <h2 id="send-template-heading" className="px-0.5 pt-1 text-sm font-semibold tracking-wide">
+              CHỌN MỤC TIN NHẮN CẦN GỬI
+            </h2>
+            <ul className="space-y-2">
+              {sendableTemplates().map((item) => {
+                const locked = isConsultationSendLocked(item.id);
+                const combined = isRulesLabTemplate(item.id);
+                const Icon = combined ? ListChecks : isLabTemplate(item.id) ? FlaskConical :
+                  item.id === GUIDANCE_TEMPLATE_ID ? BookOpen : ClipboardCheck;
+                const description = locked ? "Tạm khóa" :
+                  isGuidanceSendLocked(item.id) ? "Đang chờ duyệt" : item.purpose;
+
+                return (
+                  <li key={item.id}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={locked}
+                      className="group h-auto min-h-[4.5rem] w-full justify-start gap-3 whitespace-normal border border-border bg-card px-3 py-3 text-left font-normal shadow-sm hover:border-primary/50 hover:bg-primary/5 active:bg-primary/10"
+                      onClick={() => {
+                        setTemplateId(item.id);
+                        clearGuidance();
+                        setLabKeys([]);
+                        setPlainLab(false);
+                        clearCustom();
+                        setError("");
+                        setStep("details");
+                      }}
+                    >
+                      <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${
+                        combined ? "bg-primary/10 text-primary" : "bg-secondary text-secondary-foreground"
+                      }`}>
+                        <Icon className="size-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-base font-semibold leading-snug">{item.title}</span>
+                        <span className="mt-0.5 block text-sm leading-snug text-secondary-foreground">{description}</span>
+                      </span>
+                      {locked ? null : <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         </section>
       ) : null}
 
@@ -653,26 +663,27 @@ export function SendFlow() {
               ) : (
                 <p className="text-sm text-muted-foreground">Tích một hoặc nhiều loại. Mỗi loại một dòng trong tin.</p>
               )}
-              <hr className="border-dashed border-black/35" />
-              <div className={`space-y-2 rounded-2xl border-2 px-3 py-3 ${plainLab ? "border-primary bg-primary/15" : "border-primary bg-[#fff1f5]"}`}>
-                <p className="text-center text-sm font-semibold leading-5 text-foreground">
-                  Không kèm tên từng xét nghiệm.
-                </p>
-                <button
-                  type="button"
-                  aria-pressed={plainLab}
-                  className={`flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-primary px-3 py-2 text-base font-bold leading-snug touch-manipulation ${
-                    plainLab ? "bg-primary text-white" : "bg-white text-primary"
-                  }`}
-                  onClick={() => {
-                    setLabKeys([]);
-                    setPlainLab(true);
-                    clearCustom();
-                  }}
-                >
-                  Đã tích XN
-                </button>
-              </div>
+              {!combined ? (
+                <div className={`space-y-2 rounded-2xl border-2 px-3 py-3 ${plainLab ? "border-primary bg-primary/15" : "border-primary bg-[#fff1f5]"}`}>
+                  <p className="text-center text-sm font-semibold leading-5 text-foreground">
+                    Không kèm tên từng xét nghiệm.
+                  </p>
+                  <button
+                    type="button"
+                    aria-pressed={plainLab}
+                    className={`flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-primary px-3 py-2 text-base font-bold leading-snug touch-manipulation ${
+                      plainLab ? "bg-primary text-white" : "bg-white text-primary"
+                    }`}
+                    onClick={() => {
+                      setLabKeys([]);
+                      setPlainLab(true);
+                      clearCustom();
+                    }}
+                  >
+                    Đã tích XN
+                  </button>
+                </div>
+              ) : null}
               <hr className="border-dashed border-black/35" />
               <button
                 type="button"
@@ -936,7 +947,9 @@ function Field({
 function sentSubject(item: HistoryItem) {
   if (item.preview?.guidanceTopic) return item.preview.guidanceTopic;
   const lines = item.preview?.labLines?.filter(Boolean) ?? [];
-  if (lines.length) return lines.join(", ");
+  if (lines.length) {
+    return isRulesLabTemplate(item.templateId) ? `Quy định + ${lines.join(", ")}` : lines.join(", ");
+  }
   if (item.templateId === PLAIN_LAB_TEMPLATE_ID) return LAB_CONSULTATION_TYPE;
   const kind = item.preview?.consultationType?.trim();
   if (kind && kind !== "Tích Xét Nghiệm") return kind;

@@ -11,6 +11,7 @@ import {
   isConsultationSendLocked,
   isGuidanceSendLocked,
   isLabTemplate,
+  isRulesLabTemplate,
   isLabTestKey,
   labPendingMessage,
   labTemplateId,
@@ -124,6 +125,10 @@ export async function POST(request: Request) {
       : undefined;
     const noticeDate = assertNoticeDate(requireText(body.noticeDate, "Chọn ngày"));
     const lab = isLabTemplate(requested.id);
+    const combined = isRulesLabTemplate(requested.id);
+    if (combined && body.plainLab === true) {
+      throw new AppError("Chọn ít nhất một xét nghiệm cho mẫu kết hợp.", "VALIDATION", 400);
+    }
     const plainLab = lab && body.plainLab === true;
     const customLines =
       lab && !plainLab && Array.isArray(body.customLines)
@@ -135,7 +140,7 @@ export async function POST(request: Request) {
     const template = plainLab
       ? getTemplate(PLAIN_LAB_TEMPLATE_ID)
       : lab
-        ? getTemplate(labTemplateId(labLines.length) ?? "")
+        ? getTemplate(labTemplateId(labLines.length, combined) ?? "")
         : requested;
     if (!template) {
       throw new AppError(

@@ -1,4 +1,5 @@
-export type TemplateId = "662162" | "662160" | "662159" | "663420" | "664608" | "664606" | "664601" | "665045" | "665926";
+export type TemplateId = "662162" | "662160" | "662159" | "663420" | "664608" | "664606" | "664601" | "665045" | "665926"
+  | (typeof RULES_XN_TEMPLATE_IDS)[keyof typeof RULES_XN_TEMPLATE_IDS];
 
 export type TemplateFieldKey = "customer_code" | "notice_date" | "guidance_topic";
 
@@ -15,12 +16,21 @@ export type Template = {
 
 /** Giá trị cố định của tham số consultation_type trên mẫu xét nghiệm mới. */
 export const LAB_CONSULTATION_TYPE = "Tích Xét Nghiệm";
+const RULES_CONSULTATION_TYPE = "Đọc Quy Định";
+const COMBINED_LAB_CONSULTATION_TYPE = "Đã Tích Xét Nghiệm";
+const RULES_XN_TEMPLATE_IDS = { 1: "672174", 2: "672173", 3: "672171", 4: "671362" } as const;
+export const RULES_XN_TITLE = "Xác nhận quy định + xét nghiệm";
+
+export function isRulesLabTemplate(id: string) {
+  return Object.values(RULES_XN_TEMPLATE_IDS).some((templateId) => templateId === id);
+}
 
 export const GUIDANCE_TEMPLATE_ID = "665926" satisfies TemplateId;
 export const GUIDANCE_CONSULTATION_TYPE = "Hướng Dẫn";
 export const GUIDANCE_TOPICS = [
   "Đếm cử động thai tại nhà",
   "Tìm hiểu xét nghiệm liên cầu B",
+  "XÉT NGHIỆM DUNG NẠP ĐƯỜNG",
 ] as const;
 
 export const GUIDANCE_SEND_LOCKED = false;
@@ -72,9 +82,9 @@ export function orderedLabTests(keys: readonly string[]) {
   return LAB_TESTS.filter((item) => picked.has(item.key));
 }
 
-export function labTemplateId(count: number): TemplateId | null {
+export function labTemplateId(count: number, combined = false): TemplateId | null {
   if (count !== 1 && count !== 2 && count !== 3 && count !== 4) return null;
-  return XN_TEMPLATE_IDS[count];
+  return combined ? RULES_XN_TEMPLATE_IDS[count] : XN_TEMPLATE_IDS[count];
 }
 
 export function labPendingMessage(count: number) {
@@ -82,14 +92,14 @@ export function labPendingMessage(count: number) {
 }
 
 export function isLabTemplate(id: string) {
-  return id === PLAIN_LAB_TEMPLATE_ID || (Object.values(XN_TEMPLATE_IDS) as string[]).includes(id);
+  return id === PLAIN_LAB_TEMPLATE_ID || isRulesLabTemplate(id) || (Object.values(XN_TEMPLATE_IDS) as string[]).includes(id);
 }
 
 export const TEMPLATES: Template[] = [
   {
     id: "662162",
     title: "Xác nhận quy định",
-    purpose: "Báo khách đã đăng ký khám thành công",
+    purpose: "Xác nhận đăng ký khám và mời đọc quy định",
     dateLabel: "Ngày tiếp nhận",
     needsConsultation: false,
     paragraphs: [
@@ -138,7 +148,7 @@ export const TEMPLATES: Template[] = [
     (id): Template => ({
       id,
       title: "Xác nhận tư vấn xét nghiệm",
-      purpose: "Mỗi xét nghiệm một dòng trong tin",
+      purpose: "Chọn các xét nghiệm đã tư vấn",
       dateLabel: "Ngày tư vấn",
       needsConsultation: true,
       paragraphs: [
@@ -152,10 +162,28 @@ export const TEMPLATES: Template[] = [
       closing: "Trân trọng cảm ơn quý khách.",
     }),
   ),
+  ...Object.values(RULES_XN_TEMPLATE_IDS).map((id): Template => ({
+    id,
+    title: RULES_XN_TITLE,
+    purpose: "Đọc quy định và tích 1–4 xét nghiệm trong một tin",
+    dateLabel: "Ngày tư vấn",
+    needsConsultation: true,
+    paragraphs: [
+      "Xin chào {customer_name},",
+      "Xác Nhận Đã Đăng Ký Khám Thành Công.",
+      `Phòng Khám Xác Nhận Đã Mời Quý Khách ${RULES_CONSULTATION_TYPE} Của Phòng Khám.`,
+      `Bác Sĩ ${COMBINED_LAB_CONSULTATION_TYPE} Trong Lần Khám Hôm Nay:`,
+    ],
+    fields: [
+      { label: "Mã khách hàng", key: "customer_code" },
+      { label: "Ngày tư vấn", key: "notice_date" },
+    ],
+    closing: "Trân trọng cảm ơn quý khách.",
+  })),
   {
     id: GUIDANCE_TEMPLATE_ID,
     title: "Xác nhận hướng dẫn khách hàng",
-    purpose: "Xác nhận nội dung đã hướng dẫn khách hàng",
+    purpose: "Chọn chủ đề đã hướng dẫn",
     dateLabel: "Ngày hướng dẫn",
     needsConsultation: true,
     paragraphs: [
@@ -197,7 +225,9 @@ export function isConsultationSendLocked(id: string) {
 }
 
 export function sendableTemplates() {
-  return TEMPLATES.filter((item) => item.id === "662162" || item.id === "663420" || item.id === GUIDANCE_TEMPLATE_ID);
+  return ["662162", XN_TEMPLATE_IDS[1], GUIDANCE_TEMPLATE_ID, RULES_XN_TEMPLATE_IDS[1]]
+    .map(getTemplate)
+    .filter((template) => template !== null);
 }
 
 const CLINIC_NAME_MARK = /\(\s*(?:KO\s*)?ƯT\s*\)/g;
@@ -244,7 +274,12 @@ export function templateData(template: Template, values: PreviewValues) {
     notice_date: values.noticeDate,
   };
   if (isLabTemplate(template.id)) {
-    data.consultation_type = LAB_CONSULTATION_TYPE;
+    if (isRulesLabTemplate(template.id)) {
+      data.consultation_type_num1 = RULES_CONSULTATION_TYPE;
+      data.consultation_type_num2 = COMBINED_LAB_CONSULTATION_TYPE;
+    } else {
+      data.consultation_type = LAB_CONSULTATION_TYPE;
+    }
     for (const [index, line] of (values.labLines ?? []).entries()) {
       data[`xn_${index + 1}`] = line;
     }

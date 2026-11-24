@@ -1,7 +1,7 @@
 import { todayInputValue } from "@/lib/date";
 import { AppError, jsonError, readJson } from "@/lib/http";
 import { getSupabase } from "@/lib/supabase";
-import { getTemplate, isLabTemplate, LAB_CONSULTATION_TYPE } from "@/lib/templates";
+import { getTemplate, isLabTemplate, isRulesLabTemplate, LAB_CONSULTATION_TYPE } from "@/lib/templates";
 import { assertPin } from "@/lib/validators";
 import { getMessageStatuses } from "@/lib/zalo";
 
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
         id: row.id,
         phone: row.phone,
         customerName: customer?.name ?? "",
-        messageType: isLabTemplate(row.template_id) ? LAB_CONSULTATION_TYPE :
+        messageType: isLabTemplate(row.template_id) && !isRulesLabTemplate(row.template_id) ? LAB_CONSULTATION_TYPE :
           getTemplate(row.template_id)?.title ?? "Mẫu tin",
         state,
         errorMessage: row.status === "failed" ? row.error_message : null,
