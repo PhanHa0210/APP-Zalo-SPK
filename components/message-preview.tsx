@@ -1,24 +1,16 @@
 import Image from "next/image";
-import { isLabTemplate, publicCustomerName, type PreviewValues, type Template } from "@/lib/templates";
+import { isLabTemplate, templateData, type PreviewValues, type Template } from "@/lib/templates";
 
-function fieldValue(key: string, values: PreviewValues) {
-  if (key === "customer_code") return values.customerCode;
-  if (key === "notice_date") return values.noticeDate;
-  if (key === "guidance_topic") return values.guidanceTopic ?? "";
-  return "";
-}
-
-function FilledLine({ text, values }: { text: string; values: PreviewValues }) {
-  const parts = text.split(/(\{customer_name\}|\{consultation_type\})/g);
+function FilledLine({ text, parameters }: { text: string; parameters: Record<string, string> }) {
+  const parts = text.split(/(\{[a-z_][a-z0-9_]*\})/gi);
   return (
     <p>
       {parts.map((part, index) => {
-        if (part === "{customer_name}" || part === "{consultation_type}") {
-          const value =
-            part === "{customer_name}" ? publicCustomerName(values.customerName) : (values.consultationType ?? "");
+        const key = part.slice(1, -1);
+        if (index % 2 === 1 && Object.hasOwn(parameters, key)) {
           return (
             <strong key={index} className="font-bold">
-              {value}
+              {parameters[key]}
             </strong>
           );
         }
@@ -36,10 +28,11 @@ export function MessagePreview({
   values: PreviewValues;
 }) {
   const lab = isLabTemplate(template.id);
+  const parameters = templateData(template, values);
   const rows = [
     ...template.fields.map((field) => ({
       label: field.label,
-      value: fieldValue(field.key, values),
+      value: parameters[field.key],
     })),
     ...(lab
       ? (values.labLines ?? []).map((line, index) => ({
@@ -63,14 +56,14 @@ export function MessagePreview({
       </header>
       <div className="space-y-2">
         {template.paragraphs.map((paragraph) => (
-          <FilledLine key={paragraph} text={paragraph} values={values} />
+          <FilledLine key={paragraph} text={paragraph} parameters={parameters} />
         ))}
       </div>
       <dl className="mt-3 space-y-2">
         {rows.map((row) => (
           <div key={row.label} className="grid grid-cols-[6.4rem_1fr] gap-x-3">
             <dt>{row.label}</dt>
-            <dd className="font-bold">{row.value}</dd>
+            <dd><strong className="font-bold">{row.value}</strong></dd>
           </div>
         ))}
       </dl>

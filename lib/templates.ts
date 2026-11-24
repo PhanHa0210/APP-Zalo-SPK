@@ -171,8 +171,8 @@ export const TEMPLATES: Template[] = [
     paragraphs: [
       "Xin chào {customer_name},",
       "Xác Nhận Đã Đăng Ký Khám Thành Công.",
-      `Phòng Khám Xác Nhận Đã Mời Quý Khách ${RULES_CONSULTATION_TYPE} Của Phòng Khám.`,
-      `Bác Sĩ ${COMBINED_LAB_CONSULTATION_TYPE} Trong Lần Khám Hôm Nay:`,
+      "Phòng Khám Xác Nhận Đã Mời Quý Khách {consultation_type_num1} Của Phòng Khám.",
+      "Bác Sĩ {consultation_type_num2} Trong Lần Khám Hôm Nay:",
     ],
     fields: [
       { label: "Mã khách hàng", key: "customer_code" },
