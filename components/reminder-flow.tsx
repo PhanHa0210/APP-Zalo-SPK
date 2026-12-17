@@ -409,7 +409,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
               onClick={() => { setView(value); setInfo(""); setSendNotice(null); }}>{label}</Button>
           ))}
         </div>
-        <Button type="button" variant="brandWhite" size="sm"
+        <Button type="button" size="sm"
           className="ml-auto shrink-0 gap-1.5 rounded-full px-2 text-control-emphasis font-bold sm:px-3"
           onClick={() => startEdit()}><Plus className="size-4 stroke-[2.5]" aria-hidden="true" /> Tạo lịch nhắc</Button>
       </div>

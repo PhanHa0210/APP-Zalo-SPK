@@ -87,9 +87,10 @@ export function CustomerCard({
         {note && !editing ? <p className="text-sm text-muted-foreground">{note}</p> : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
       </CardContent>
-      {onUpdated ? <button
+      {onUpdated ? <Button
         type="button"
-        className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground"
+        size="xs"
+        className="absolute right-2 top-2 size-control-xs rounded-full p-0"
         aria-label={editing ? "Hủy sửa tên" : "Sửa tên khách"}
         onClick={() => {
           setError("");
@@ -98,7 +99,7 @@ export function CustomerCard({
         }}
       >
         {editing ? <span className="text-lg leading-none">×</span> : <Pencil className="size-4" />}
-      </button> : null}
+      </Button> : null}
     </Card>
   );
 }

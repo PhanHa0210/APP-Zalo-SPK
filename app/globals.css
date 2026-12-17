@@ -20,8 +20,7 @@
   --brand-soft: color-mix(in srgb, var(--brand) 13%, var(--card));
   --brand-hover: color-mix(in srgb, var(--brand) 20%, var(--card));
   --brand-border: color-mix(in srgb, var(--brand) 28%, var(--border));
-  --on-brand: #241820;
-  --on-brand-white: var(--card);
+  --on-brand: var(--card);
 
   /* Message states are semantic colors, not additional versions of brand pink. */
   --success-surface: #ecfdf5;
@@ -64,7 +63,6 @@
   --color-card-foreground: var(--foreground);
   --color-primary: var(--brand);
   --color-primary-foreground: var(--on-brand);
-  --color-on-brand-white: var(--on-brand-white);
   --color-brand-soft: var(--brand-soft);
   --color-brand-hover: var(--brand-hover);
   --color-brand-border: var(--brand-border);
