@@ -22,10 +22,10 @@ import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUID
 const DESKTOP_QUERY = "(min-width: 64rem)";
 const SEND_NOTIFICATION_MS = 4000;
 const PRIMARY_MENU_BUTTON =
-  "h-11 min-w-28 gap-2 rounded-xl border border-[#dfb2c2] bg-white px-3.5 text-[0.9375rem] font-bold text-[#68253c] " +
-  "hover:border-[#c9869e] hover:bg-[#fdf1f5] focus-visible:ring-[#8e2245] focus-visible:ring-offset-2 " +
-  "aria-[current=page]:border-[#922346] aria-[current=page]:bg-[#922346] aria-[current=page]:text-white " +
-  "aria-[current=page]:shadow-sm aria-[current=page]:hover:bg-[#7a193a]";
+  "h-11 min-w-28 gap-2 rounded-xl border border-transparent bg-white px-3.5 text-[0.9375rem] font-semibold text-[#51444c] " +
+  "hover:bg-[#fff5f8] focus-visible:ring-[#994165] focus-visible:ring-offset-2 " +
+  "aria-[current=page]:border-[#f16891] aria-[current=page]:bg-[#fdebf2] aria-[current=page]:font-bold " +
+  "aria-[current=page]:text-[#241b21] aria-[current=page]:hover:bg-[#fce2ec]";
 
 type Area = "home" | "send" | "lookup" | "daily";
 type Step = "phone" | "customer" | "template" | "details" | "confirm";
@@ -821,7 +821,7 @@ export function SendFlow() {
       <div className="px-4 pb-4 pt-[max(0.8rem,env(safe-area-inset-top))] lg:col-span-full lg:row-start-1">
         <ClinicHeader compact />
         <nav className="flex justify-center" aria-label="Chọn tác vụ">
-          <div className="inline-flex max-w-full gap-1.5 rounded-2xl border border-[#e1aabf] bg-[#fdf0f5] p-1.5 shadow-sm">
+          <div className="inline-flex max-w-full gap-1.5 rounded-2xl border border-[#f0dce5] bg-white p-1.5 shadow-[0_3px_12px_rgb(87_31_57/0.08)]">
             <Button type="button" variant="ghost" size="sm" aria-current={!reminders ? "page" : undefined}
               className={PRIMARY_MENU_BUTTON}
               onClick={() => setMode("send")}><Send className="size-[1rem]" aria-hidden="true" /> Gửi tin</Button>
