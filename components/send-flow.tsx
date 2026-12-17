@@ -21,6 +21,11 @@ import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUID
 
 const DESKTOP_QUERY = "(min-width: 64rem)";
 const SEND_NOTIFICATION_MS = 4000;
+const PRIMARY_MENU_BUTTON =
+  "h-11 min-w-28 gap-2 rounded-xl border border-[#dfb2c2] bg-white px-3.5 text-[0.9375rem] font-bold text-[#68253c] " +
+  "hover:border-[#c9869e] hover:bg-[#fdf1f5] focus-visible:ring-[#8e2245] focus-visible:ring-offset-2 " +
+  "aria-[current=page]:border-[#922346] aria-[current=page]:bg-[#922346] aria-[current=page]:text-white " +
+  "aria-[current=page]:shadow-sm aria-[current=page]:hover:bg-[#7a193a]";
 
 type Area = "home" | "send" | "lookup" | "daily";
 type Step = "phone" | "customer" | "template" | "details" | "confirm";
@@ -816,12 +821,12 @@ export function SendFlow() {
       <div className="px-4 pb-4 pt-[max(0.8rem,env(safe-area-inset-top))] lg:col-span-full lg:row-start-1">
         <ClinicHeader compact />
         <nav className="flex justify-center" aria-label="Chọn tác vụ">
-          <div className="inline-flex gap-1 rounded-[0.85rem] border border-border bg-secondary/90 p-1 shadow-sm">
+          <div className="inline-flex max-w-full gap-1.5 rounded-2xl border border-[#e1aabf] bg-[#fdf0f5] p-1.5 shadow-sm">
             <Button type="button" variant="ghost" size="sm" aria-current={!reminders ? "page" : undefined}
-              className="min-w-28 border border-transparent text-secondary-foreground aria-[current=page]:border-pink-200 aria-[current=page]:bg-pink-50 aria-[current=page]:text-[#8c2c50]"
+              className={PRIMARY_MENU_BUTTON}
               onClick={() => setMode("send")}><Send className="size-[1rem]" aria-hidden="true" /> Gửi tin</Button>
             <Button type="button" variant="ghost" size="sm" aria-current={reminders ? "page" : undefined}
-              className="min-w-28 border border-transparent text-secondary-foreground aria-[current=page]:border-pink-200 aria-[current=page]:bg-pink-50 aria-[current=page]:text-[#8c2c50]"
+              className={PRIMARY_MENU_BUTTON}
               onClick={() => openReminders()}><CalendarDays className="size-[1rem]" aria-hidden="true" /> Nhắc lịch</Button>
           </div>
         </nav>
