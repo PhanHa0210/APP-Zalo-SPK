@@ -397,22 +397,25 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
 
   if (screen === "list") return (
     <main className="space-y-4 px-4 pb-8 lg:px-0" aria-labelledby="reminder-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 id="reminder-heading" className="text-xl font-bold">Nhắc lịch</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Quản lý tin nhắc tái khám qua Zalo.</p>
-        </div>
-        <Button type="button" size="sm" onClick={() => startEdit()}><Plus className="size-4" aria-hidden="true" /> Tạo lịch nhắc</Button>
+      <div>
+        <h1 id="reminder-heading" className="text-xl font-bold">Nhắc lịch</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Quản lý tin nhắc tái khám qua Zalo.</p>
       </div>
-      <div role="group" aria-label="Lọc lịch nhắc"
-        className="inline-flex max-w-full gap-4 border-b border-[#e9dce3] sm:gap-5">
-        {([["today", isToday ? "Đã gửi hôm nay" : "Đã gửi"], ["pending", "Chờ gửi"]] as const).map(([value, label]) => (
-          <Button key={value} type="button" variant="ghost" size="sm" aria-pressed={view === value}
-            className="-mb-px h-11 rounded-none border-b-[3px] border-transparent bg-transparent px-2 pt-0.5
-              font-semibold text-[#5a4a54] hover:bg-transparent hover:text-[#241b21] focus-visible:ring-[#994165]
-              focus-visible:ring-offset-2 aria-pressed:border-[#f16891] aria-pressed:font-bold aria-pressed:text-[#241b21]"
-            onClick={() => { setView(value); setInfo(""); setSendNotice(null); }}>{label}</Button>
-        ))}
+      <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2" aria-label="Thanh công cụ nhắc lịch" role="group">
+        <div role="group" aria-label="Lọc lịch nhắc"
+          className="inline-flex min-w-[13.5rem] max-w-full gap-4 border-b border-[#e9dce3] sm:gap-5">
+          {([["today", isToday ? "Đã gửi hôm nay" : "Đã gửi"], ["pending", "Chờ gửi"]] as const).map(([value, label]) => (
+            <Button key={value} type="button" variant="ghost" size="sm" aria-pressed={view === value}
+              className="-mb-px h-11 rounded-none border-b-[3px] border-transparent bg-transparent px-2 pt-0.5
+                font-semibold text-[#5a4a54] hover:bg-transparent hover:text-[#241b21] focus-visible:ring-[#994165]
+                focus-visible:ring-offset-2 aria-pressed:border-[#f16891] aria-pressed:font-bold aria-pressed:text-[#241b21]"
+              onClick={() => { setView(value); setInfo(""); setSendNotice(null); }}>{label}</Button>
+          ))}
+        </div>
+        <Button type="button" variant="ghost" size="sm"
+          className="ml-auto h-10 shrink-0 gap-1.5 rounded-full border border-[#edacc1] bg-[#fdebf2] px-3
+            text-[#6c2b46] hover:border-[#e483a4] hover:bg-[#fbdfea] focus-visible:ring-[#994165] focus-visible:ring-offset-2"
+          onClick={() => startEdit()}><Plus className="size-4" aria-hidden="true" /> Tạo lịch nhắc</Button>
       </div>
       {view === "pending" ? (
         <div className="space-y-2">
