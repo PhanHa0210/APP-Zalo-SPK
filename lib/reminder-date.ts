@@ -3,6 +3,18 @@ const VN_MS = 7 * 3_600_000;
 const DAYS = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
 export const REMINDER_TEMPLATE_ID = "681359";
 export const REMINDER_DOCTOR_CHANNEL = "trên Fanpage";
+export const LEGACY_REMINDER_HOUR = 20;
+export const MORNING_REMINDER_HOUR = 9;
+export const MORNING_REMINDER_MINUTES = 30;
+
+// This is only a plan/display flag; server-side provider enablement is separate.
+export function morningReminderPlanningEnabled() {
+  return process.env.NEXT_PUBLIC_REMINDER_MORNING_PLANNING_ENABLED === "true";
+}
+
+export function reminderHourLabel(hour: number) {
+  return String(hour).padStart(2, "0") + ":00";
+}
 
 export function todayVietnam(now = new Date()) {
   return new Date(now.getTime() + VN_MS).toISOString().slice(0, 10);
@@ -15,6 +27,18 @@ function parseDay(value: string) {
   return millis;
 }
 
+export function reminderSendAtForDay(date: string, hour: number) {
+  const ms = parseDay(date);
+  if (ms === null || !Number.isInteger(hour) || hour < 0 || hour > 23) return null;
+  return ms + hour * 3_600_000 - VN_MS;
+}
+
+export function isReminderAtHour(value: string, hour: number) {
+  if (!/(?:Z|[+-]\d\d:\d\d)$/.test(value)) return false;
+  const stamp = Date.parse(value);
+  return Number.isFinite(stamp) && reminderSendAtForDay(todayVietnam(new Date(stamp)), hour) === stamp;
+}
+
 export function formatReminderNoticeDate(visitDate: string) {
   const ms = parseDay(visitDate);
   if (ms === null) throw new RangeError("Ngày tái khám không hợp lệ");
@@ -22,19 +46,23 @@ export function formatReminderNoticeDate(visitDate: string) {
   return `${DAYS[new Date(ms).getUTCDay()]} (${day}/${month}/${year})`;
 }
 
-export function calculateReminder(visitDate: string, now = new Date()) {
+export function calculateReminder(
+  visitDate: string, now = new Date(), hour = morningReminderPlanningEnabled() ? MORNING_REMINDER_HOUR : LEGACY_REMINDER_HOUR,
+) {
   const target = parseDay(visitDate);
   if (target === null) return { ok: false as const, message: "Chọn ngày tái khám hợp lệ." };
-  const current = parseDay(todayVietnam(now));
+  const current = Number.isFinite(now.getTime()) ? parseDay(todayVietnam(now)) : null;
   if (current === null) return { ok: false as const, message: "Ngày hiện tại không hợp lệ." };
   const daysUntilVisit = (target - current) / DAY_MS;
   if (daysUntilVisit < 1 || daysUntilVisit > 365) {
     return { ok: false as const, message: "Chọn ngày tái khám từ ngày mai đến 365 ngày tới." };
   }
   const leadDays = daysUntilVisit <= 2 ? 1 : daysUntilVisit <= 5 ? 2 : 3;
-  const scheduled = target - leadDays * DAY_MS + 20 * 3_600_000 - VN_MS;
+  const sendDay = new Date(target - leadDays * DAY_MS).toISOString().slice(0, 10);
+  const scheduled = reminderSendAtForDay(sendDay, hour);
+  if (scheduled === null) return { ok: false as const, message: "Không tính được ngày gửi nhắc." };
   if (scheduled <= now.getTime()) {
-    return { ok: false as const, message: "Đã qua giờ gửi dự kiến (20:00, giờ Việt Nam). Chọn ngày tái khám khác." };
+    return { ok: false as const, message: "Đã tới hoặc qua giờ gửi dự kiến (" + reminderHourLabel(hour) + ", giờ Việt Nam). Kiểm tra lại ngày tái khám; không tự đổi lịch." };
   }
   return { ok: true as const, visitDate, sendAt: new Date(scheduled).toISOString(), daysUntilVisit, leadDays };
 }
@@ -66,4 +94,13 @@ export function reminderSentDay(value: unknown, now = new Date()) {
   const next = new Date(clock + DAY_MS).toISOString().slice(0, 10);
   const start = date === "0001-01-01" ? date + "T00:00:00+07:00" : new Date(clock - VN_MS).toISOString();
   return { date, start, end: new Date(Date.parse(next + "T00:00:00+07:00")).toISOString(), isToday: date === today };
+}
+
+export function reminderMorningWindow(now: number) {
+  if (!Number.isFinite(now)) return null;
+  const date = todayVietnam(new Date(now));
+  const opens = reminderSendAtForDay(date, MORNING_REMINDER_HOUR);
+  if (opens === null) return null;
+  const closes = opens + MORNING_REMINDER_MINUTES * 60_000;
+  return { date, opens, closes, inside: now >= opens && now < closes };
 }

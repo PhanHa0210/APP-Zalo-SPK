@@ -3,11 +3,12 @@ import { readBalance } from "@/lib/balance";
 import { AppError } from "@/lib/http";
 import { canAffordMessage, MESSAGE_PRICE_VND } from "@/lib/money";
 import { guardedReminderDispatch, reminderActivation, reminderDailyWindow, reminderDispatchBlocked, reminderReleaseOptedIn } from "@/lib/reminder-dispatch-guard";
-import { REMINDER_TEMPLATE_ID, reminderTemplateData } from "@/lib/reminder-date";
+import { REMINDER_TEMPLATE_ID, morningReminderPlanningEnabled, reminderTemplateData } from "@/lib/reminder-date";
 import { reminderReply } from "@/lib/reminders-server";
+import { reconcileReminderDeliveries } from "@/lib/reminder-delivery-server";
 import { getSupabase } from "@/lib/supabase";
 import { publicCustomerName } from "@/lib/templates";
-import { getMessageStatus, isTokenError, readFreshZaloAccessToken, sendTemplate } from "@/lib/zalo";
+import { isTokenError, readFreshZaloAccessToken, sendTemplate } from "@/lib/zalo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,40 +65,10 @@ async function dispatch(db: DB, job: Job, activation: number): Promise<Outcome> 
   }
 }
 
-async function reconcile(db: DB, activation: number) {
-  const now = new Date();
-  const cutoff = new Date(Math.max(activation, now.getTime() - 3 * 86_400_000)).toISOString();
-  const { data, error } = await db.from("appointment_reminders")
-    .select("id,version,msg_id,customers(phone)")
-    .eq("status", "accepted").gte("sent_at", cutoff).lte("next_delivery_check_at", now.toISOString())
-    .order("next_delivery_check_at").limit(4);
-  if (error) throw new Error("delivery read");
-  const rows = data ?? [];
-  if (!rows.length) return 0;
-  const accessToken = await readFreshZaloAccessToken(db);
-  if (!accessToken) return 0;
-  const checks = await Promise.all(rows.map(row => {
-    const related = Array.isArray(row.customers) ? row.customers[0] : row.customers;
-    return related?.phone && row.msg_id ? getMessageStatus(accessToken, row.msg_id, related.phone) : null;
-  }));
-
-  let delivered = 0;
-  for (const [i, row] of rows.entries()) {
-    const confirmed = checks[i]?.state === "delivered";
-    const values = confirmed
-      ? { status: "delivered", delivered_at: new Date().toISOString(), next_delivery_check_at: null }
-      : { next_delivery_check_at: new Date(now.getTime() + 30 * 60_000).toISOString() };
-    const changed = await db.from("appointment_reminders")
-      .update({ ...values, version: row.version + 1, updated_at: new Date().toISOString() })
-      .eq("id", row.id).eq("version", row.version).eq("status", "accepted").select("id").maybeSingle();
-    if (changed.error) throw new Error("delivery update");
-    if (confirmed && changed.data) delivered++;
-  }
-  return delivered;
-}
-
 export async function POST(request: Request) {
   if (!authorized(request)) return reminderReply({ ok: false }, 401);
+  // A deliberate morning cutover never runs the old claim RPC on morning rows.
+  if (morningReminderPlanningEnabled() || process.env.REMINDER_ZALO_MORNING_RELEASE_ENABLED === "true") return reminderReply({ ok: true, enabled: false, claimed: 0, reason: "morning_schedule_selected" });
   // A new opt-in is mandatory; older send flags/cron alone cannot open this release.
   if (!reminderReleaseOptedIn(
     process.env.REMINDER_ZALO_RELEASE_ENABLED, process.env.REMINDER_ZALO_SEND_ENABLED, process.env.VERCEL_ENV,
@@ -137,7 +108,7 @@ export async function POST(request: Request) {
     const remaining = await db.from("appointment_reminders").select("id", { count: "exact", head: true })
       .eq("status", "pending").eq("send_at", new Date(window.opens).toISOString());
     if (!remaining.error) dueRemaining = remaining.count;
-    if (Date.now() - start < 15_000 && Date.now() < window.closes) stats.delivered = await reconcile(db, activation);
+    if (Date.now() - start < 15_000 && Date.now() < window.closes) stats.delivered = await reconcileReminderDeliveries(db, activation);
     return reminderReply({ ok: true, enabled: true, ...stats, dueRemaining });
   } catch {
     // No credentials, identifiers, provider responses or patient data in cron response.

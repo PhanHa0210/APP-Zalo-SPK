@@ -1,7 +1,7 @@
 import { findCustomer, toCustomer } from "@/lib/customers";
 import { AppError, readJson } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
-import { calculateReminder, reminderSentDay, vietnamTodayBounds } from "@/lib/reminder-date";
+import { calculateReminder, morningReminderPlanningEnabled, reminderMorningWindow, reminderSentDay, vietnamTodayBounds } from "@/lib/reminder-date";
 import { getSupabase } from "@/lib/supabase";
 import { publicCustomerName } from "@/lib/templates";
 import { assertPin } from "@/lib/validators";
@@ -76,16 +76,29 @@ export async function listReminders(body: Record<string, unknown>) {
     const { start, end } = view === "today" && day ? day : current;
     return supabase.rpc("list_appointment_reminders", { p_view: view, p_start: start, p_end: end, p_query: query });
   };
-  const [selected, exceptionRows] = await Promise.all([
+  const morning = body.view === "pending" && morningReminderPlanningEnabled() ? reminderMorningWindow(now.getTime()) : null;
+  const [selected, exceptionRows, morningCounts] = await Promise.all([
     read(body.view, body.view === "pending" && typeof body.query === "string" ? body.query.trim() : ""),
     day?.isToday ? read("exceptions") : null,
+    morning ? supabase.rpc("morning_reminder_counts", { p_send_at: new Date(morning.opens).toISOString() })
+      .abortSignal(AbortSignal.timeout(3_000)) : null,
   ]);
   if (selected.error || exceptionRows?.error) {
     throw new AppError("Không đọc được danh sách lịch nhắc", "UNKNOWN", 502);
   }
   const rows = (selected.data ?? []) as ReminderRow[];
   const exceptions = (exceptionRows?.data ?? []) as ReminderRow[];
-  return { ...(day ? { date: day.date } : {}), items: rows.slice(0, 200).map(toItem), exceptions: exceptions.slice(0, 200).map(toItem), hasMore: rows.length > 200 };
+  const count = !morningCounts?.error && Array.isArray(morningCounts?.data) ? morningCounts.data[0] : null;
+  const morningQueue = morning ? {
+    dueRemaining: typeof count?.due_remaining === "number" ? count.due_remaining : null,
+    legacyPending: typeof count?.legacy_pending === "number" ? count.legacy_pending : null,
+    pastPending: typeof count?.old_pending === "number" ? count.old_pending : null,
+    reason: typeof count?.pause_reason === "string" ? count.pause_reason : null,
+    afterWindow: now.getTime() >= morning.closes,
+  } : null;
+  return { ...(day ? { date: day.date } : {}), ...(morningQueue ? { morningQueue } : {}),
+    items: rows.slice(0, 200).map(toItem), exceptions: exceptions.slice(0, 200).map(toItem), hasMore: rows.length > 200 };
+
 }
 
 export async function lookupReminderCustomer(value: unknown) {

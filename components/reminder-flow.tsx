@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { VietnameseDateInput } from "@/components/ui/vietnamese-date-input";
-import { REMINDER_DOCTOR_CHANNEL, calculateReminder, formatReminderNoticeDate, todayVietnam } from "@/lib/reminder-date";
+import { LEGACY_REMINDER_HOUR, REMINDER_DOCTOR_CHANNEL, calculateReminder, formatReminderNoticeDate, isReminderAtHour, morningReminderPlanningEnabled, todayVietnam } from "@/lib/reminder-date";
 import { displayPhone, normalizePhone } from "@/lib/phone";
 
 type View = "pending" | "today";
@@ -21,7 +21,17 @@ type Reminder = {
   id: string; version: number; customerName: string; customerCode: string; phone: string;
   visitDate: string; sendAt: string; sentAt: string | null; status: Status; errorMessage?: string | null;
 };
-type ReminderList = { date?: string; items: Reminder[]; exceptions: Reminder[]; hasMore?: boolean };
+type MorningQueue = {
+  dueRemaining: number | null; legacyPending: number | null; pastPending: number | null; reason: string | null; afterWindow: boolean;
+};
+type ReminderList = { date?: string; items: Reminder[]; exceptions: Reminder[]; hasMore?: boolean; morningQueue?: MorningQueue };
+const MORNING_STOP_LABELS: Record<string, string> = {
+  provider_quota: "Zalo đã báo hết hạn mức gửi.",
+  provider_balance: "Zalo đã báo lỗi số dư hoặc thanh toán.",
+  provider_rate_limit: "Zalo đã giới hạn tốc độ gửi.",
+  provider_blocked: "Zalo không cho phép gửi theo cấu hình hoặc mẫu hiện tại.",
+  provider_unverified: "Chưa xác nhận được trạng thái Zalo.",
+};
 
 const EXCEPTION_STATUS = new Set<Status>(["processing", "failed", "unknown"]);
 const DATE_TIME = new Intl.DateTimeFormat("vi-VN", {
@@ -304,6 +314,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
 
   const exceptions = list?.exceptions?.filter((item) => EXCEPTION_STATUS.has(item.status) || Boolean(item.errorMessage)) ?? [];
   const listRows = list?.items ?? [];
+  const morning = view === "pending" ? list?.morningQueue : undefined;
 
   if (screen === "list") return (
     <main className="space-y-4 px-4 pb-8 lg:px-0" aria-labelledby="reminder-heading">
@@ -353,6 +364,13 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       {listError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-900">
         <span>{listError}</span><Button type="button" size="sm" variant="secondary" onClick={() => setRefresh((v) => v + 1)}>Tải lại</Button>
       </div> : null}
+      {morning ? <div role="status" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <p><strong>Khung gửi 09:00–09:29</strong>{morning.dueRemaining !== null ? " · " + morning.dueRemaining + " tin sáng nay còn chờ" : ""}</p>
+        {morning.legacyPending ? <p>{morning.legacyPending} lịch 20:00 cũ còn chờ; không tự đổi giờ hoặc gửi.</p> : null}
+        {morning.pastPending ? <p>{morning.pastPending} lịch trước khung sáng nay còn chờ, gồm cả lịch cũ nếu có. Không gửi bù.</p> : null}
+        {morning.afterWindow && morning.dueRemaining ? <p>Đã qua khung sáng. {morning.dueRemaining} tin chưa được gửi; cần rà soát.</p> : null}
+        {morning.reason && Object.hasOwn(MORNING_STOP_LABELS, morning.reason) ? <p>{MORNING_STOP_LABELS[morning.reason]}</p> : null}
+      </div> : null}
       <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-sm" aria-label={view === "pending" ? "Danh sách chờ gửi" : isToday ? "Danh sách đã gửi hôm nay" : "Danh sách đã gửi ngày " + dateText(selectedHistory)}>
           <thead className="bg-secondary text-secondary-foreground">
@@ -376,6 +394,8 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                 <td className="px-3 py-4 whitespace-nowrap lg:px-4">{dateText(item.visitDate)}</td>
                 <td className="px-3 py-4 lg:px-4">
                   <span className={"inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap " + status.color}>{status.text}</span>
+                  {view === "pending" && morningReminderPlanningEnabled() && isReminderAtHour(item.sendAt, LEGACY_REMINDER_HOUR)
+                    ? <span className="mt-1 block text-xs whitespace-nowrap text-muted-foreground">Lịch tối cũ · không tự gửi</span> : null}
                 </td>
                 {view === "pending" ? <td className="px-3 py-4 text-right lg:px-4">
                   {item.status === "pending" ? <div className="inline-flex gap-1.5">
