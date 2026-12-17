@@ -7,9 +7,9 @@ export const LEGACY_REMINDER_HOUR = 20;
 export const MORNING_REMINDER_HOUR = 9;
 export const MORNING_REMINDER_MINUTES = 30;
 
-// This is only a plan/display flag; server-side provider enablement is separate.
+// 09:00 is the default plan. An explicit opt-out is only for a deliberate 20:00 rollback.
 export function morningReminderPlanningEnabled() {
-  return process.env.NEXT_PUBLIC_REMINDER_MORNING_PLANNING_ENABLED === "true";
+  return process.env.NEXT_PUBLIC_REMINDER_MORNING_PLANNING_ENABLED?.trim().toLowerCase() !== "false";
 }
 
 export function reminderHourLabel(hour: number) {

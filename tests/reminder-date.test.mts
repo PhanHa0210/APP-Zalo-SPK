@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateReminder, formatReminderNoticeDate, reminderTemplateData, reminderSentDay, todayVietnam, vietnamTodayBounds } from "../lib/reminder-date.ts";
+import { LEGACY_REMINDER_HOUR, calculateReminder, formatReminderNoticeDate, morningReminderPlanningEnabled, reminderTemplateData, reminderSentDay, todayVietnam, vietnamTodayBounds } from "../lib/reminder-date.ts";
 
 const now = new Date("2026-12-23T19:59:59+07:00");
 test("1–2 / 3–5 / 6+ day boundaries, always at 20:00 Vietnam", () => {
   for (const [day, lead, send] of [[24,1,23], [25,1,24], [26,2,24], [28,2,26], [29,3,26], [30,3,27]]) {
     const date = "2026-12-" + day;
-    const result = calculateReminder(date, now);
+    const result = calculateReminder(date, now, LEGACY_REMINDER_HOUR);
     assert.ok(result.ok, date);
     assert.equal(result.leadDays, lead);
     assert.equal(result.sendAt, "2026-12-" + send + "T13:00:00.000Z");
@@ -15,20 +15,20 @@ test("1–2 / 3–5 / 6+ day boundaries, always at 20:00 Vietnam", () => {
 
 test("reject past/invalid dates and same-day cutoff inclusively", () => {
   for (const value of ["2026-12-22","2026-12-23","2027-02-29","2026-13-01","2026-04-31","24/12/2026", "2029-12-01"]) {
-    assert.equal(calculateReminder(value, now).ok, false, value);
+    assert.equal(calculateReminder(value, now, LEGACY_REMINDER_HOUR).ok, false, value);
   }
   for (const value of ["2026-12-23T20:00:00+07:00", "2026-12-23T23:59:59+07:00"]) {
-    assert.equal(calculateReminder("2026-12-24", new Date(value)).ok, false);
+    assert.equal(calculateReminder("2026-12-24", new Date(value), LEGACY_REMINDER_HOUR).ok, false);
   }
-  assert.equal(calculateReminder("2026-12-25", new Date("2026-12-23T20:45:00+07:00")).ok, true);
-  assert.equal(calculateReminder("2028-02-29", new Date("2028-02-26T10:00:00+07:00")).ok, true);
+  assert.equal(calculateReminder("2026-12-25", new Date("2026-12-23T20:45:00+07:00"), LEGACY_REMINDER_HOUR).ok, true);
+  assert.equal(calculateReminder("2028-02-29", new Date("2028-02-26T10:00:00+07:00"), LEGACY_REMINDER_HOUR).ok, true);
 });
 
 test("Vietnam daily report bounds and year turnover", () => {
   const instant = new Date("2026-12-31T18:12:00Z");
   assert.equal(todayVietnam(instant), "2027-01-01");
   assert.deepEqual(vietnamTodayBounds(instant), { start: "2026-12-31T17:00:00.000Z", end: "2027-01-01T17:00:00.000Z" });
-  const result = calculateReminder("2027-01-04", instant);
+  const result = calculateReminder("2027-01-04", instant, LEGACY_REMINDER_HOUR);
   assert.ok(result.ok);
   assert.equal(result.sendAt, "2027-01-02T13:00:00.000Z");
 });
@@ -60,4 +60,30 @@ test("681359 uses the exact channel string without a repeated prefix", () => {
   const field = reminderTemplateData("Hồ sơ giả", "TEST", "2026-12-23").Doctor_Name;
   assert.equal(field, "trên Fanpage");
   assert.ok(field.length <= 30);
+});
+
+test("09:00 needs no public environment variable; only explicit false is the legacy opt-out", () => {
+  const flag = "NEXT_PUBLIC_REMINDER_MORNING_PLANNING_ENABLED";
+  const previous = process.env[flag];
+  const justBefore = new Date("2026-12-23T08:59:59+07:00");
+  const justAfter = new Date("2026-12-23T09:00:00+07:00");
+  try {
+    for (const value of [undefined, "", "true"]) {
+      if (value === undefined) delete process.env[flag];
+      else process.env[flag] = value;
+      assert.equal(morningReminderPlanningEnabled(), true);
+      const result = calculateReminder("2026-12-24", justBefore);
+      assert.equal(result.ok && result.sendAt, "2026-12-23T02:00:00.000Z");
+      assert.equal(calculateReminder("2026-12-24", justAfter).ok, false);
+    }
+    for (const value of ["false", " FALSE "]) {
+      process.env[flag] = value;
+      assert.equal(morningReminderPlanningEnabled(), false);
+      const result = calculateReminder("2026-12-24", justAfter);
+      assert.equal(result.ok && result.sendAt, "2026-12-23T13:00:00.000Z");
+    }
+  } finally {
+    if (previous === undefined) delete process.env[flag];
+    else process.env[flag] = previous;
+  }
 });
