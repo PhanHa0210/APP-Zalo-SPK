@@ -16,6 +16,7 @@ import { displayPhone, normalizePhone } from "@/lib/phone";
 
 type View = "pending" | "today";
 type Screen = "list" | "form" | "preview";
+type DayChoice = "3" | "5" | "7" | "custom";
 type Status = "pending" | "processing" | "accepted" | "delivered" | "failed" | "unknown" | "canceled";
 type Reminder = {
   id: string; version: number; customerName: string; customerCode: string; phone: string;
@@ -93,9 +94,9 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   const [lookupPhone, setLookupPhone] = useState(initialCustomer ? displayPhone(initialCustomer.phone) : "");
   const [customer, setCustomer] = useState<Customer | null>(initialCustomer);
   const [editing, setEditing] = useState<Reminder | null>(null);
-  const [choice, setChoice] = useState<"" | "3" | "5" | "7" | "custom" | "exact">("");
+  const [choice, setChoice] = useState<DayChoice | "">("");
   const [custom, setCustom] = useState("");
-  const [exact, setExact] = useState("");
+  const [selectedVisitDate, setSelectedVisitDate] = useState("");
   const [previewDate, setPreviewDate] = useState("");
   const [previewSendAt, setPreviewSendAt] = useState("");
   const [cancelItem, setCancelItem] = useState<Reminder | null>(null);
@@ -172,7 +173,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     setCustomer(null);
     setChoice("");
     setCustom("");
-    setExact("");
+    setSelectedVisitDate("");
     setPreviewDate("");
     setPreviewSendAt("");
   }
@@ -189,9 +190,9 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     setEditing(item ?? null);
     setCustomer(item ? { name: item.customerName, customerCode: item.customerCode, phone: item.phone } : null);
     setLookupPhone("");
-    setChoice(item ? "exact" : "");
-    setExact(item?.visitDate ?? "");
+    setChoice("");
     setCustom("");
+    setSelectedVisitDate("");
     setPreviewDate("");
     setPreviewSendAt("");
     setInfo("");
@@ -225,21 +226,41 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     }
   }
 
-  function chosenDate(at: Date) {
-    if (choice === "exact") return exact;
-    if (choice === "custom") return offsetDate(custom, at);
-    return offsetDate(choice, at);
+  // An untouched edit keeps the original appointment and dispatch timestamps.
+  const savedDays = editing
+    ? (Date.parse(editing.visitDate + "T00:00:00Z") - Date.parse(vietnamToday + "T00:00:00Z")) / 86_400_000
+    : 0;
+  const savedChoice = savedDays === 3 || savedDays === 5 || savedDays === 7
+    ? String(savedDays) : savedDays > 0 && savedDays <= 365 ? "custom" : "";
+  const activeChoice = choice || savedChoice;
+  const customDays = !choice && savedChoice === "custom" ? String(savedDays) : custom;
+  const visitDate = choice ? selectedVisitDate : editing?.visitDate ?? "";
+
+  function selectDays(next: DayChoice) {
+    setChoice(next);
+    setFormError("");
+    if (next === "custom" && !choice && editing && savedChoice === "custom") {
+      setCustom(String(savedDays));
+      setSelectedVisitDate(editing.visitDate);
+    } else {
+      setSelectedVisitDate(offsetDate(next === "custom" ? custom : next));
+    }
   }
 
-  const visitDate = chosenDate(now);
+  function enterCustomDays(value: string) {
+    setChoice("custom");
+    setCustom(value);
+    setSelectedVisitDate(offsetDate(value));
+    setFormError("");
+  }
+
   const timing = visitDate ? calculateReminder(visitDate, now) : null;
   const unchanged = Boolean(editing && editing.visitDate === visitDate);
 
   function openPreview() {
     if (!customer || !visitDate || unchanged || busy) return;
     const current = new Date();
-    const date = chosenDate(current);
-    const result = calculateReminder(date, current);
+    const result = calculateReminder(visitDate, current);
     if (!result.ok) {
       setFormError(result.message);
       setNow(current);
@@ -516,20 +537,14 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                 <legend className="pt-0 text-sm font-semibold">Tái khám sau bao nhiêu ngày?</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {([["3", "3 ngày"], ["5", "5 ngày"], ["7", "7 ngày"], ["custom", "Nhập số ngày"]] as const).map(([value, label]) =>
-                    <Button key={value} type="button" size="sm" variant="ghost" aria-pressed={choice === value}
+                    <Button key={value} type="button" size="sm" variant="ghost" aria-pressed={activeChoice === value}
                       className="h-8 border border-border bg-white px-2.5 aria-pressed:border-pink-200 aria-pressed:bg-pink-50 aria-pressed:text-[#8c2c50]"
-                      onClick={() => { setChoice(value); setExact(""); setFormError(""); }}>{label}</Button>
+                      onClick={() => selectDays(value)}>{label}</Button>
                   )}
                 </div>
-                {choice === "custom" ? <Input type="number" aria-label="Số ngày tái khám" min={1} max={365} placeholder="1–365 ngày" value={custom}
-                  className="h-9" autoFocus onChange={(e) => { setCustom(e.target.value); setFormError(""); }} /> : null}
+                {activeChoice === "custom" ? <Input type="number" aria-label="Số ngày tái khám" min={1} max={365} placeholder="1–365 ngày" value={customDays}
+                  className="h-9" autoFocus={choice === "custom"} onChange={(e) => enterCustomDays(e.target.value)} /> : null}
               </fieldset>
-              <label className="block space-y-1.5 border-t border-border pt-2">
-                <span className="block text-sm font-semibold">Hoặc chọn ngày cụ thể</span>
-                <VietnameseDateInput label="Ngày tái khám cụ thể" min={offsetDate("1", now)} max={offsetDate("365", now)}
-                  placeholder="Chọn ngày tái khám" value={exact}
-                  onChange={(next) => { setExact(next); setChoice(next ? "exact" : ""); setFormError(""); }} />
-              </label>
               <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-border text-sm" aria-live="polite">
                 <div className="space-y-1 bg-secondary/50 px-2.5 py-2">
                   <dt className="text-xs font-medium text-muted-foreground">Ngày tái khám</dt><dd className="font-semibold">{timing?.ok ? formatReminderNoticeDate(visitDate) : visitDate ? dateText(visitDate) : "Chưa chọn"}</dd>
@@ -543,7 +558,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
               </dl>
               {!unchanged && timing && !timing.ok ? <p role="status" className="text-xs font-medium text-destructive">{timing.message}</p> : null}
               {choice === "custom" && custom && !visitDate ? <p role="status" className="text-xs text-destructive">Nhập số ngày từ 1 đến 365.</p> : null}
-              {unchanged ? <p className="text-xs text-muted-foreground">Chọn ngày khác nếu cần đổi thời điểm nhắc.</p> : null}
+              {unchanged ? <p className="text-xs text-muted-foreground">Đổi số ngày nếu cần cập nhật lịch nhắc.</p> : null}
             </Card>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
               <p className="text-xs text-muted-foreground">Kiểm tra nội dung tin ở bước tiếp theo.</p>
