@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TokenManager } from "@/components/token-manager";
+import { MonthlyMessageCounts } from "@/components/monthly-message-counts";
 import { formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 
 type BalancePayload = {
@@ -112,6 +113,8 @@ export function BalanceManager() {
           {loading ? "Đang lưu..." : "Lưu số đang có"}
         </Button>
       </form>
+      <div className="my-8 h-px bg-black/20" />
+      <MonthlyMessageCounts />
       <div className="my-8 h-px bg-black/20" />
       <TokenManager />
       <Button className="mt-8 w-full border border-black bg-white text-foreground" variant="secondary" asChild>

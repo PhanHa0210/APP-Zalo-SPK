@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const {PGlite}=await import(process.env.PGLITE_MODULE);
+const db=new PGlite();
+const q=async (s,p)=>(await db.query(s,p)).rows;
+try {
+await db.exec('create role anon;create role authenticated;create role service_role bypassrls;');
+for(const p of ['supabase/schema.sql','supabase/migrations/202612160001_appointment_reminders.sql','supabase/migrations/202612170006_monthly_message_counts.sql'])await db.exec(await readFile(p,'utf8'));
+const id=(await q("insert into customers(phone,name) values ('84900000000','Fixture') returning id"))[0].id;
+const msg=(template,msg,date,status='sent',tracking='fixture')=>q("insert into messages(customer_id,phone,template_id,tracking_id,msg_id,status,created_at) values($1,'84900000000',$2,$3,$4,$5,$6)",[id,template,tracking,msg,status,date]);
+const start='2026-11-30T17:00:00Z', end='2026-12-31T17:00:00Z';
+await msg('555','before','2026-11-30T16:59:59.999Z');
+await msg('555','before',start);
+await msg('555','at-start',start);
+await msg('555','at-start','2026-12-20T17:00:00Z');
+await msg('555','at-end',end);
+await msg('555','failed',start,'failed');
+await msg('555',null,start);
+await msg('555','retired',start,'sent','test'+'a'.repeat(32));
+await msg('681359','merged','2026-11-30T16:59:59.999Z');
+await msg('681359','other-reminder',start);
+await msg('very private invalid template','unknown',start);
+await q("insert into appointment_reminders(customer_id,visit_date,send_at,sent_at,status,msg_id) values ($1,'2026-12-05','2026-12-03T02:00:00Z',$2,'accepted','merged'),($1,'2026-12-06','2026-12-04T02:00:00Z',$2,'delivered','merged'),($1,'2026-12-07','2026-12-05T02:00:00Z',$2,'unknown',null)",[id,start]);
+const result=await q("select * from monthly_message_counts($1,$2)",[start,end]);
+assert.deepEqual(result.map(r=>[r.template_id,r.kind,Number(r.count)]),[['555','message',1],['681359','reminder',2],['unknown','message',1]]);
+const prev=await q("select * from monthly_message_counts('2026-10-31T17:00:00Z',$1)",[start]);
+assert.deepEqual(prev.map(r=>[r.template_id,Number(r.count)]),[['555',1]]);
+assert.equal((await q("select * from monthly_message_counts($1,'2027-01-01T00:00:00Z')",[start])).length,0);
+await assert.rejects(db.exec("set role authenticated;select * from monthly_message_counts(null,null)"),/permission denied/);
+console.log("PASS VN month boundaries, verified ACKs only, cross-source/month dedupe, aggregate privacy, retired test cut, permissions");
+} catch(e) {console.error(e.message,e.code,e.where);process.exitCode=1} finally{await db.close()}
