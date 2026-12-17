@@ -28,11 +28,11 @@ async function readToken(supabase: SupabaseClient) {
 }
 
 /** Reminder worker only: never reads the refresh token, bootstraps, or rotates OAuth credentials. */
-export async function readFreshZaloAccessToken(supabase: SupabaseClient): Promise<string | null> {
-  const { data, error } = await supabase.from("zalo_tokens")
+export async function readFreshZaloAccessToken(supabase: SupabaseClient, signal?: AbortSignal): Promise<string | null> {
+  const query = supabase.from("zalo_tokens")
     .select("access_token, access_expires_at")
-    .eq("id", 1)
-    .maybeSingle();
+    .eq("id", 1);
+  const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
   if (error || !data || typeof data.access_token !== "string" || !data.access_token.trim() ||
       !(Date.parse(data.access_expires_at) - Date.now() > FRESH_MS)) return null;
   return data.access_token;
@@ -303,6 +303,8 @@ export async function getMessageStatus(
   accessToken: string,
   messageId: string,
   phone: string,
+  signal = AbortSignal.timeout(10000),
+  requireHttpOk = false,
 ): Promise<DeliveryCheck> {
   const url = new URL("https://business.openapi.zalo.me/message/status");
   url.searchParams.set("message_id", messageId);
@@ -312,11 +314,14 @@ export async function getMessageStatus(
   try {
     response = await fetch(url, {
       headers: { access_token: accessToken },
-      signal: AbortSignal.timeout(10000),
+      signal,
+      ...(requireHttpOk ? { redirect: "error" as const } : {}),
     });
   } catch {
     return { state: "unknown", deliveryTime: null, tokenExpired: false };
   }
+
+  if (requireHttpOk && !response.ok) return { state: "unknown", deliveryTime: null, tokenExpired: false };
 
   let payload: {
     error?: number;

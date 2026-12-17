@@ -1,3 +1,4 @@
+import { refreshReminderDeliveries } from "@/lib/reminder-delivery-server";
 import { findCustomer, toCustomer } from "@/lib/customers";
 import { AppError, readJson } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
@@ -97,6 +98,12 @@ export async function listReminders(body: Record<string, unknown>) {
     throw new AppError("Không đọc được danh sách lịch nhắc", "UNKNOWN", 502);
   }
   const rows = (selected.data ?? []) as ReminderRow[];
+  if (day && body.refreshDelivery === true && process.env.VERCEL_ENV === "production") {
+    const delivered = await refreshReminderDeliveries(supabase,
+      rows.slice(0, 200).filter(row => row.status === "accepted").map(row => row.id));
+    for (const row of rows) if (delivered.has(row.id)) row.status = "delivered";
+  }
+
   const exceptions = (exceptionRows?.data ?? []) as ReminderRow[];
   const count = !morningCounts?.error && Array.isArray(morningCounts?.data) ? morningCounts.data[0] : null;
   const morningQueue = morning ? {

@@ -7,6 +7,8 @@ import { ReminderSendNowDialog } from "@/components/reminder-send-now-dialog";
 import { ChevronLeft, Clock3, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { post, type ApiError } from "@/components/api";
 import { useSession } from "@/components/pin-gate";
+import { MESSAGE_LIST, MessageListCard, MessageStatusBadge } from "@/components/message-list";
+import { MESSAGE_STATUS } from "@/components/message-status";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -62,14 +64,28 @@ function offsetDate(days: string, now = new Date()) {
 
 function statusInfo(status: Status) {
   switch (status) {
-    case "delivered": return { text: "Khách đã nhận", color: "bg-emerald-50 text-emerald-900" };
-    case "accepted": return { text: "Zalo đã tiếp nhận", color: "bg-sky-50 text-sky-900" };
-    case "processing": return { text: "Đang xử lý", color: "bg-sky-50 text-sky-900" };
-    case "failed": return { text: "Gửi không thành công", color: "bg-rose-50 text-rose-900" };
-    case "unknown": return { text: "Chưa rõ đã gửi", color: "bg-rose-50 text-rose-900" };
-    case "canceled": return { text: "Đã hủy", color: "bg-zinc-100 text-zinc-700" };
-    default: return { text: "Chờ gửi", color: "bg-amber-50 text-amber-950" };
+    case "delivered": return MESSAGE_STATUS.delivered;
+    case "accepted": return MESSAGE_STATUS.pending;
+    case "processing": return { label: "Đang xử lý", chip: MESSAGE_STATUS.unknown.chip };
+    case "failed": return MESSAGE_STATUS.failed;
+    case "unknown": return { label: "Chưa rõ đã gửi", chip: MESSAGE_STATUS.unknown.chip };
+    case "canceled": return { label: "Đã hủy", chip: MESSAGE_STATUS.unknown.chip };
+    default: return { label: "Chờ gửi", chip: "bg-sky-50 text-sky-900" };
   }
+}
+
+function ReminderTime({ stamp }: { stamp: string | null }) {
+  return stamp ? <time dateTime={stamp} className="tabular-nums">{sendText(stamp)}</time> : <span>—</span>;
+}
+
+function ReminderStatus({ item, pending }: { item: Reminder; pending: boolean }) {
+  return (
+    <>
+      <MessageStatusBadge status={statusInfo(item.status)} error={item.errorMessage} />
+      {pending && morningReminderPlanningEnabled() && isReminderAtHour(item.sendAt, LEGACY_REMINDER_HOUR)
+        ? <span className="mt-1 block text-[11px] text-muted-foreground">Lịch tối cũ · không tự gửi</span> : null}
+    </>
+  );
 }
 
 export function ReminderFlow({ initialCustomer, onComposingChange }: {
@@ -86,7 +102,9 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   const [query, setQuery] = useState("");
   const [list, setList] = useState<ReminderList | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const deliveryRefreshRequested = useRef(false);
   const [loadingList, setLoadingList] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [listError, setListError] = useState("");
   const [info, setInfo] = useState("");
   const [formError, setFormError] = useState("");
@@ -119,18 +137,25 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     if (screen !== "list") return;
     const abort = new AbortController();
     let fetching = false;
+    let refreshDelivery = view === "today" && deliveryRefreshRequested.current;
+    deliveryRefreshRequested.current = false;
     setLoadingList(true);
     setList(null);
+    setCheckedAt(null);
     setListError("");
     async function load() {
       if (fetching || abort.signal.aborted) return;
       fetching = true;
+      const checkDelivery = refreshDelivery;
+      refreshDelivery = false;
       try {
         const result = await post<ReminderList>("/api/reminders/list", {
-          pin, view, ...(view === "pending" ? { query: query.trim(), ...(pendingDate ? { date: pendingDate } : {}) } : { date: selectedHistory }),
+          pin, view, ...(view === "pending" ? { query: query.trim(), ...(pendingDate ? { date: pendingDate } : {}) }
+            : { date: selectedHistory, ...(checkDelivery ? { refreshDelivery: true } : {}) }),
         }, abort.signal);
         if (!abort.signal.aborted) {
           setList(result);
+          setCheckedAt(new Date().toISOString());
           setListError("");
         }
       } catch (error) {
@@ -346,6 +371,30 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     morning.legacyPending || morning.pastPending || (morning.afterWindow && morning.dueRemaining) || morningStop
   );
 
+  const pending = view === "pending";
+  const listHeading = pending ? "Chờ gửi" : isToday ? "Đã gửi hôm nay" : "Đã gửi ngày " + dateText(selectedHistory);
+  const listLabel = pending ? "Danh sách chờ gửi" : isToday ? "Danh sách đã gửi hôm nay" : "Danh sách đã gửi ngày " + dateText(selectedHistory);
+  const timeHeading = pending ? "Giờ dự kiến gửi" : "Giờ đã gửi";
+  const emptyText = listError ? "Bấm Làm mới để thử lại." : loadingList ? "Đang tải…" : pending
+    ? (query.trim() || pendingDate ? "Không tìm thấy lịch chờ gửi phù hợp." : "Chưa có lịch chờ gửi.")
+    : (isToday ? "Chưa có tin đã gửi hôm nay." : "Chưa có tin đã gửi ngày " + dateText(selectedHistory) + ".");
+
+  function pendingActions(item: Reminder) {
+    if (item.status !== "pending") return <span className="text-xs text-muted-foreground">Đã đến giờ gửi</span>;
+    return (
+      <div className="inline-flex flex-wrap gap-1.5">
+        <Button type="button" size="sm" variant="ghost" disabled={!canEdit(item)} aria-label={"Sửa lịch nhắc " + item.customerName}
+          className="h-9 border border-border px-2.5" onClick={() => startEdit(item)}><Pencil className="size-4" aria-hidden="true" /> Sửa</Button>
+        <Button type="button" size="sm" variant="ghost" aria-label={"Hủy nhắc " + item.customerName}
+          className="h-9 border border-rose-200 bg-rose-50 px-2.5 text-destructive hover:bg-rose-100"
+          onClick={() => { setCancelError(""); setCancelItem(item); }}><Trash2 className="size-4" aria-hidden="true" /> Hủy nhắc</Button>
+        {item.visitDate > vietnamToday ? <Button type="button" size="sm" disabled={busy}
+          aria-label={"Gửi ngay cho " + item.customerName} className="h-9 whitespace-nowrap px-2.5"
+          onClick={() => { setInfo(""); setSendNotice(null); setSendItem(item); }}>Gửi ngay</Button> : null}
+      </div>
+    );
+  }
+
   if (screen === "list") return (
     <main className="space-y-4 px-4 pb-8 lg:px-0" aria-labelledby="reminder-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -381,7 +430,6 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
             {pendingDate ? <Button type="button" size="sm" variant="secondary" className="border border-border bg-white"
               onClick={() => setPendingDate("")}>Tất cả ngày</Button> : null}
           </div>
-          <p className="text-xs text-muted-foreground">Sắp theo giờ gửi · Giờ Việt Nam</p>
         </div>
       ) : (
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -396,85 +444,92 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
             <Button type="button" size="sm" variant="secondary" className="border border-border bg-white"
               disabled={isToday} onClick={() => setHistoryDate(null)}>Hôm nay</Button>
           </div>
-          <div className="space-y-0.5 text-sm">
-            <h2 className="font-semibold">{isToday ? "Đã gửi hôm nay" : "Đã gửi ngày " + dateText(selectedHistory)}</h2>
-            <p className="text-xs text-muted-foreground">{isToday ? dateText(vietnamToday) + " · " : ""}Theo giờ gửi thực tế tại Việt Nam</p>
-          </div>
         </div>
       )}
       {info ? <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{info}</p> : null}
       {sendNotice ? <p role={sendNotice.state === "accepted" ? "status" : "alert"}
         className={"rounded-xl px-3 py-2 text-sm " + (sendNotice.state === "accepted" ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950")}>{sendNotice.message}</p> : null}
-      {listError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-900">
-        <span>{listError}</span><Button type="button" size="sm" variant="secondary" onClick={() => setRefresh((v) => v + 1)}>Tải lại</Button>
-      </div> : null}
       {showMorningWarning ? <div role="status" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
         {morning.legacyPending ? <p>{morning.legacyPending} lịch 20:00 cũ còn chờ; không tự đổi giờ hoặc gửi.</p> : null}
         {morning.pastPending ? <p>{morning.pastPending} lịch trước khung sáng nay còn chờ, gồm cả lịch cũ nếu có. Không gửi bù.</p> : null}
         {morning.afterWindow && morning.dueRemaining ? <p>Đã qua khung sáng. {morning.dueRemaining} tin chưa được gửi; cần rà soát.</p> : null}
         {morningStop ? <p>{morningStop}</p> : null}
       </div> : null}
-      <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
-        <table className="w-full text-left text-sm" aria-label={view === "pending" ? "Danh sách chờ gửi" : isToday ? "Danh sách đã gửi hôm nay" : "Danh sách đã gửi ngày " + dateText(selectedHistory)}>
-          <thead className="bg-secondary text-secondary-foreground">
-            <tr>
-              <th scope="col" className="px-3 py-3.5 lg:px-4">Khách hàng</th>
-              <th scope="col" className="px-3 py-3.5 lg:px-4">{view === "pending" ? "Giờ dự kiến gửi" : "Giờ đã gửi"}</th>
-              <th scope="col" className="px-3 py-3.5 lg:px-4">Lịch tái khám</th>
-              <th scope="col" className="px-3 py-3.5 lg:px-4">Trạng thái</th>
-              {view === "pending" ? <th scope="col" className="px-3 py-3.5 text-right lg:px-4">Thao tác</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {listRows.map((item) => {
-              const status = statusInfo(item.status);
-              return <tr key={item.id} className="border-t border-border">
-                <th scope="row" className="px-3 py-4 text-left lg:px-4">
-                  <span className="block min-w-24 font-semibold">{item.customerName}</span>
-                  <span className="block text-xs font-normal text-muted-foreground">{displayPhone(item.phone)} · {item.customerCode}</span>
+      <MessageListCard headingId="reminder-list-title" title={listHeading}
+        subtitle={pending ? "Sắp theo giờ gửi · Giờ Việt Nam" : dateText(selectedHistory) + " · Giờ gửi thực tế tại Việt Nam"}
+        checkedAt={checkedAt} loading={loadingList} error={listError} refreshLabel="lịch nhắc"
+        onRefresh={() => {
+          deliveryRefreshRequested.current = !pending;
+          setRefresh((v) => v + 1);
+        }}>
+        <div className="border-t md:hidden" aria-busy={loadingList}>
+          {listRows.length ? <ul className={MESSAGE_LIST.body} aria-label={listLabel}>
+            {listRows.map((item) => <li key={item.id} className={MESSAGE_LIST.entry}>
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 wrap-anywhere text-sm font-semibold">{item.customerName}</p>
+                <div className="max-w-[56%] text-right"><ReminderStatus item={item} pending={pending} /></div>
+              </div>
+              <p className="text-xs tabular-nums text-muted-foreground">{displayPhone(item.phone)} · {item.customerCode}</p>
+              <dl className="grid grid-cols-2 gap-x-2 py-1 text-xs">
+                <div className="space-y-0.5">
+                  <dt className="text-muted-foreground">{timeHeading}</dt>
+                  <dd><ReminderTime stamp={pending ? item.sendAt : item.sentAt} /></dd>
+                </div>
+                <div className="space-y-0.5">
+                  <dt className="text-muted-foreground">Lịch tái khám</dt>
+                  <dd className="tabular-nums">{dateText(item.visitDate)}</dd>
+                </div>
+              </dl>
+              {pending ? <div className="pt-1">{pendingActions(item)}</div> : null}
+            </li>)}
+          </ul> : <p className={MESSAGE_LIST.empty + " px-4 text-sm"} role="status">{emptyText}</p>}
+        </div>
+        <div className={MESSAGE_LIST.region + " hidden md:block"} role="region" aria-labelledby="reminder-list-title"
+          aria-busy={loadingList} tabIndex={0}>
+          <table className={MESSAGE_LIST.table} aria-label={listLabel}>
+            <thead className={MESSAGE_LIST.head}>
+              <tr>
+                <th scope="col" className={MESSAGE_LIST.headerCell + " xl:px-4"}>Khách hàng</th>
+                <th scope="col" className={MESSAGE_LIST.headerCell}>{timeHeading}</th>
+                <th scope="col" className={MESSAGE_LIST.headerCell}>Lịch tái khám</th>
+                <th scope="col" className={MESSAGE_LIST.headerCell}>Trạng thái gửi</th>
+                {pending ? <th scope="col" className={MESSAGE_LIST.headerCell + " text-right xl:px-4"}>Thao tác</th> : null}
+              </tr>
+            </thead>
+            <tbody className={MESSAGE_LIST.body}>
+              {listRows.map((item) => <tr key={item.id} className={MESSAGE_LIST.row}>
+                <th scope="row" className={MESSAGE_LIST.cell + " min-w-24 text-left font-medium xl:px-4"}>
+                  <span className="block wrap-anywhere">{item.customerName}</span>
+                  <span className="mt-0.5 block tabular-nums text-[11px] font-normal text-muted-foreground">{displayPhone(item.phone)} · {item.customerCode}</span>
                 </th>
-                <td className="px-3 py-4 whitespace-nowrap lg:px-4">{sendText(view === "pending" ? item.sendAt : item.sentAt)}</td>
-                <td className="px-3 py-4 whitespace-nowrap lg:px-4">{dateText(item.visitDate)}</td>
-                <td className="px-3 py-4 lg:px-4">
-                  <span className={"inline-block rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap " + status.color}>{status.text}</span>
-                  {view === "pending" && morningReminderPlanningEnabled() && isReminderAtHour(item.sendAt, LEGACY_REMINDER_HOUR)
-                    ? <span className="mt-1 block text-xs whitespace-nowrap text-muted-foreground">Lịch tối cũ · không tự gửi</span> : null}
-                </td>
-                {view === "pending" ? <td className="px-3 py-4 text-right lg:px-4">
-                  {item.status === "pending" ? <div className="inline-flex gap-1.5">
-                    <Button type="button" size="sm" variant="ghost" disabled={!canEdit(item)} aria-label={"Sửa lịch nhắc " + item.customerName}
-                      className="h-9 border border-border px-2.5" onClick={() => startEdit(item)}><Pencil className="size-4" aria-hidden="true" /> Sửa</Button>
-                    <Button type="button" size="sm" variant="ghost" aria-label={"Hủy nhắc " + item.customerName}
-                      className="h-9 border border-rose-200 bg-rose-50 px-2.5 text-destructive hover:bg-rose-100"
-                      onClick={() => { setCancelError(""); setCancelItem(item); }}><Trash2 className="size-4" aria-hidden="true" /> Hủy nhắc</Button>
-                    {item.visitDate > vietnamToday ? <Button type="button" size="sm" disabled={busy}
-                      aria-label={"Gửi ngay cho " + item.customerName} className="h-9 whitespace-nowrap px-2.5"
-                      onClick={() => { setInfo(""); setSendNotice(null); setSendItem(item); }}>Gửi ngay</Button> : null}
-                  </div> : <span className="text-xs whitespace-nowrap text-muted-foreground">Đã đến giờ gửi</span>}
-                </td> : null}
-              </tr>;
-            })}
-            {!listRows.length && !listError ? <tr><td colSpan={view === "pending" ? 5 : 4}
-              className="px-4 py-5 text-sm text-muted-foreground" role="status">
-              {loadingList ? "Đang tải…" : view === "today" ? (isToday ? "Chưa có tin đã gửi hôm nay." : "Chưa có tin đã gửi ngày " + dateText(selectedHistory) + ".") : (query.trim() || pendingDate) ? "Không tìm thấy lịch chờ gửi phù hợp." : "Chưa có lịch chờ gửi."}
-            </td></tr> : null}
-          </tbody>
-        </table>
-      </div>
+                <td className={MESSAGE_LIST.cell + " whitespace-nowrap"}><ReminderTime stamp={pending ? item.sendAt : item.sentAt} /></td>
+                <td className={MESSAGE_LIST.cell + " whitespace-nowrap tabular-nums"}>{dateText(item.visitDate)}</td>
+                <td className={MESSAGE_LIST.cell}><ReminderStatus item={item} pending={pending} /></td>
+                {pending ? <td className={MESSAGE_LIST.cell + " text-right xl:px-4"}>{pendingActions(item)}</td> : null}
+              </tr>)}
+              {!listRows.length ? <tr><td colSpan={pending ? 5 : 4}
+                className={MESSAGE_LIST.empty + " px-3"} role="status">{emptyText}</td></tr> : null}
+            </tbody>
+          </table>
+        </div>
+      </MessageListCard>
       {list?.hasMore ? <p className="text-xs text-muted-foreground">
         {view === "pending" ? "Danh sách giới hạn. Tìm theo tên, số điện thoại hoặc mã khách để lọc." : "Đang hiển thị các tin gửi gần nhất hôm nay."}
       </p> : null}
       {view === "today" && isToday && exceptions.length ? (
-        <details className="rounded-xl border border-rose-200 bg-rose-50/60 px-3 py-2.5 text-sm">
-          <summary className="cursor-pointer font-semibold text-rose-900">Tin cần kiểm tra ({exceptions.length})</summary>
-          <ul className="mt-2 space-y-1.5">
-            {exceptions.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-semibold">{item.customerName} · {item.customerCode}</span>
-              <span className="text-muted-foreground">{dateText(item.visitDate)}</span>
-              <span className={"rounded-full px-2 py-1 text-xs font-medium " + statusInfo(item.status).color}>{EXCEPTION_STATUS.has(item.status) ? statusInfo(item.status).text : "Cần đối soát phí"}</span>
+        <details className="overflow-hidden rounded-xl border border-black/10 bg-card text-sm shadow-sm">
+          <summary className="cursor-pointer px-3 py-3 font-semibold">Tin cần kiểm tra ({exceptions.length})</summary>
+          <ul className={MESSAGE_LIST.body + " border-t"}>
+            {exceptions.map((item) => <li key={item.id} className={MESSAGE_LIST.entry}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="font-semibold">{item.customerName} · {item.customerCode}</span>
+                <span className="tabular-nums text-muted-foreground">{dateText(item.visitDate)}</span>
+                <MessageStatusBadge status={EXCEPTION_STATUS.has(item.status) ? statusInfo(item.status) :
+                  { label: "Cần đối soát phí", chip: MESSAGE_STATUS.pending.chip }} error={item.errorMessage} />
+              </div>
             </li>)}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">Không tự gửi lại tin chưa rõ kết quả. Kiểm tra trạng thái trong Zalo trước.</p>
+          <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">Không tự gửi lại tin chưa rõ kết quả. Kiểm tra trạng thái trong Zalo trước.</p>
         </details>
       ) : null}
       {sendItem ? <ReminderSendNowDialog key={sendItem.id + ":" + sendItem.version} id={sendItem.id} version={sendItem.version}
