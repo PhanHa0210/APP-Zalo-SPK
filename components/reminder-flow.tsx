@@ -42,6 +42,7 @@ const LIST_TIMEOUT_MS = 9_000;
 const LIST_PENDING_POLL_MS = 15_000;
 const LIST_IDLE_POLL_MS = 30_000;
 const LIST_HISTORY_POLL_MS = 25_000;
+const DELIVERY_CHECK_INTERVAL_MS = 60_000;
 const LIST_RETRY_MS = [5_000, 15_000, 30_000, 60_000] as const;
 const DATE_TIME = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
@@ -71,7 +72,7 @@ function offsetDate(days: string, now = new Date()) {
 function statusInfo(status: Status) {
   switch (status) {
     case "delivered": return MESSAGE_STATUS.delivered;
-    case "accepted": return { ...MESSAGE_STATUS.pending, label: "Zalo đã tiếp nhận" };
+    case "accepted": return { ...MESSAGE_STATUS.pending, label: "Zalo đã tiếp nhận", note: "Chưa có xác nhận giao tới máy." };
     case "processing": return { label: "Đang xử lý", chip: MESSAGE_STATUS.unknown.chip };
     case "failed": return MESSAGE_STATUS.failed;
     case "unknown": return { label: "Chưa rõ đã gửi", chip: MESSAGE_STATUS.unknown.chip };
@@ -149,6 +150,8 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     let checkOnReturn = false;
     let failures = 0;
     let hasPending = true;
+    let hasAccepted = false;
+    let nextDeliveryCheck = 0;
     let refreshDelivery = view === "today" && deliveryRefreshRequested.current;
     deliveryRefreshRequested.current = false;
     setLoadingList(true);
@@ -166,17 +169,20 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       const request = new AbortController();
       activeRequest = request;
       lastStarted = Date.now();
-      const checkDelivery = refreshDelivery;
-      refreshDelivery = false; // Passive polling never contacts Zalo or writes a status.
+      const operatorCheck = refreshDelivery;
+      const automaticCheck = !operatorCheck && view === "today" && isToday && hasAccepted && lastStarted >= nextDeliveryCheck;
+      if (operatorCheck || automaticCheck) nextDeliveryCheck = lastStarted + DELIVERY_CHECK_INTERVAL_MS;
+      refreshDelivery = false;
       const timeout = window.setTimeout(() => request.abort(), LIST_TIMEOUT_MS);
       try {
         const result = await post<ReminderList>("/api/reminders/list", {
           pin, view, ...(view === "pending" ? { query: query.trim(), ...(pendingDate ? { date: pendingDate } : {}) }
-            : { date: selectedHistory, ...(checkDelivery ? { refreshDelivery: true } : {}) }),
+            : { date: selectedHistory, ...(operatorCheck ? { refreshDelivery: true } : automaticCheck ? { checkDelivery: true } : {}) }),
         }, request.signal);
         if (stopped || request.signal.aborted) return;
         failures = 0;
         hasPending = result.items.some((item) => item.status === "pending");
+        hasAccepted = result.items.some((item) => item.status === "accepted");
         setList(result);
         setCheckedAt(new Date().toISOString());
         setListError("");
@@ -223,7 +229,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       window.removeEventListener("online", recheckOnReturn);
       window.removeEventListener("pageshow", recheckOnReturn);
     };
-  }, [pin, logout, view, query, screen, refresh, selectedHistory, pendingDate]);
+  }, [pin, logout, view, query, screen, refresh, selectedHistory, pendingDate, isToday]);
 
   useEffect(() => {
     if (cancelItem && cancelDialog.current && !cancelDialog.current.open) cancelDialog.current.showModal();

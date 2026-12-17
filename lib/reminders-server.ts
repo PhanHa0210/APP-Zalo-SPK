@@ -99,7 +99,8 @@ export async function listReminders(body: Record<string, unknown>) {
     throw new AppError("Không đọc được danh sách lịch nhắc", "UNKNOWN", 502);
   }
   const rows = (selected.data ?? []) as ReminderRow[];
-  if (day && body.refreshDelivery === true && process.env.VERCEL_ENV === "production") {
+  const needsDeliveryCheck = body.refreshDelivery === true || (day?.isToday && body.checkDelivery === true);
+  if (day && needsDeliveryCheck && process.env.VERCEL_ENV === "production") {
     const delivered = await refreshReminderDeliveries(supabase,
       rows.slice(0, 200).filter(row => row.status === "accepted").map(row => row.id));
     for (const row of rows) if (delivered.has(row.id)) row.status = "delivered";

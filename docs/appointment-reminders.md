@@ -96,9 +96,14 @@ Luồng thử 15 phút đã dừng và không liên quan tới khung sáng. Bả
 
 ### Kiểm tra giao tin từ lịch sử
 
-Nút làm mới lịch sử gửi mới yêu cầu đối soát trên production sau khi xác thực PIN; không chạy khi tự tải danh sách, đổi ngày hay xem lịch chờ. Việc đọc trạng thái độc lập với công tắc gửi. Mỗi lần kiểm tra tối đa bốn tin đã được tiếp nhận trong ba ngày, với ngân sách 2,5 giây và khóa từng tin trong 30 phút dùng chung với cron. Chỉ đọc access token đang còn hạn; không làm mới OAuth, không gửi tin. Chỉ kết quả GET thành công, mã lỗi 0 và trạng thái 1 mới chuyển sang **Khách đã nhận**. Giữ nguyên giờ gửi, phí và hàng chờ. Lỗi, thiếu dữ liệu hoặc trạng thái 0 giữ nguyên trạng thái cũ. [Tài liệu trạng thái gửi Zalo](https://docs.zaloplatforms.com/docs/ZBS/gui-tin-template-qua-sdt/api-truy-xuat-thong-tin-gui-tin-qua-sdt/api-lay-thong-tin-trang-thai-gui-tin-qua-sdt).
+Kiểm tra giao tin độc lập với công tắc gửi. Xem [Xác nhận giao tin trong lịch sử nhắc](#xác-nhận-giao-tin-trong-lịch-sử-nhắc) bên dưới và [tài liệu trạng thái gửi Zalo](https://docs.zaloplatforms.com/docs/ZBS/gui-tin-template-qua-sdt/api-truy-xuat-thong-tin-gui-tin-qua-sdt/api-lay-thong-tin-trang-thai-gui-tin-qua-sdt).
 
 ## Báo cáo theo tháng trong Quản lý
 - Sau migration bổ sung `202612170006_monthly_message_counts.sql`, xem **Thống kê tin gửi** trong Quản lý. Không sửa cấu hình/Zalo, không thêm lịch gửi.
 - Báo cáo tổng số tin Zalo đã tiếp nhận theo loại tin và tháng Việt Nam. Lịch nhắc dùng `appointment_reminders.sent_at`. Tin thường dùng `messages.created_at` tại lúc hệ thống ghi lịch sử sau khi Zalo chấp nhận; hệ thống cũ không lưu một timestamp gửi riêng cho lượt này. Nếu lượt cũ không có mã tin xác nhận thì không tính.
 - Chỉ dùng dữ liệu đếm theo loại. Không trả hồ sơ, SĐT hay mã tin; loại trừ tin thử, lỗi, chưa xác định và các log đã trùng mã tin. Định nghĩa loại tin giống tên trên giao diện; các phiên bản mẫu cùng tên được gộp lại.
+
+### Xác nhận giao tin trong lịch sử nhắc
+- Giờ **Cập nhật** là lần tải danh sách. Trong **Đã gửi hôm nay**, app chỉ tự xin đối soát khi bảng đang mở và còn tin Zalo đã tiếp nhận chưa xác nhận tới máy. Nhịp tự đối soát không vượt một yêu cầu/phút cho mỗi màn hình. Tab ẩn, Chờ gửi và xem ngày cũ không tự đối soát.
+- **Làm mới** vẫn có thể tra Zalo cho ngày đã chọn, tối đa bốn tin đủ điều kiện trong ba ngày gần đây. Không đổi khoảng chờ ban đầu năm phút; khi một lần tra chưa chắc kết quả, thử lại sau khoảng một đến một phút rưỡi thay vì nửa giờ. Nếu request đứt giữa chừng, khóa ngắn tự hết hạn.
+- Chỉ **Đã tới máy** khi API trạng thái Zalo xác nhận và lưu thành công đúng mã tin. Lỗi, token không đủ hạn, chưa xác nhận hoặc không tìm thấy đều giữ **Zalo đã tiếp nhận**. Không gọi lại API gửi, không tự làm mới token, không đụng tin đang chờ hoặc đổi giờ gửi/số dư.
