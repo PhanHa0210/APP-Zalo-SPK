@@ -6,7 +6,6 @@ import { post, type ApiError } from "@/components/api";
 import { ZaloMessageCard } from "@/components/message-preview";
 import { useSession } from "@/components/pin-gate";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { VietnameseDateInput } from "@/components/ui/vietnamese-date-input";
 import { todayVietnam } from "@/lib/reminder-date";
 
@@ -38,12 +37,11 @@ const statuses: Record<TestStatus, string> = {
   expired: "Đã quá giờ gửi thử",
 };
 
-export function ReminderTestControl({ disabled, selectedVisitDate }: { disabled: boolean; selectedVisitDate: string }) {
+export function ReminderTestControl({ disabled, phone, selectedVisitDate }: { disabled: boolean; phone: string; selectedVisitDate: string }) {
   const { pin, logout } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const lock = useRef(false);
   const [shown, setShown] = useState(false);
-  const [phone, setPhone] = useState("");
   const [visitDate, setVisitDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<Response | null>(null);
@@ -96,7 +94,7 @@ export function ReminderTestControl({ disabled, selectedVisitDate }: { disabled:
 
   function open() {
     if (!dialog.current) return;
-    setVisitDate(selectedVisitDate || visitDate);
+    setVisitDate(selectedVisitDate);
     setData(null);
     setError("");
     dialog.current.showModal();
@@ -116,28 +114,22 @@ export function ReminderTestControl({ disabled, selectedVisitDate }: { disabled:
         <div className="space-y-3">
           <div className="space-y-1">
             <h2 id="reminder-test-title" className="text-base font-bold">Thử gửi sau 15 phút</h2>
-            <p className="text-sm text-muted-foreground">Gửi một tin Zalo thật sau 15 phút. Nhập số của anh và đúng ngày tái khám đã hẹn. Không tạo lịch hẹn mới.</p>
+            <p className="text-sm text-muted-foreground">Gửi một tin Zalo thật sau 15 phút đến số từ hồ sơ vừa tìm, nếu số đó đã được phép thử. Không tạo lịch hẹn mới.</p>
           </div>
           {!preview && !inProgress && !data?.locked ? (
             <form className="space-y-2" onSubmit={(event) => {
               event.preventDefault();
-              if (phone.trim() && visitDate) void sendAction("preview");
+              if (visitDate) void sendAction("preview");
             }}>
-              <label className="block space-y-1 text-sm font-semibold">
-                <span>Số điện thoại nhận thử</span>
-                <Input type="tel" inputMode="tel" autoComplete="off" maxLength={16}
-                  className="h-10 min-w-0" placeholder="Nhập số điện thoại nhận thử" value={phone}
-                  disabled={busy} onChange={(event) => { setPhone(event.target.value); setError(""); setData(null); }} />
-              </label>
               <label className="block space-y-1 text-sm font-semibold">
                 <span>Ngày tái khám thực tế</span>
                 <VietnameseDateInput label="Ngày tái khám thực tế" value={visitDate} min={todayVietnam()}
                   onChange={(value) => { setVisitDate(value); setData(null); setError(""); }} />
               </label>
               <div className="flex flex-wrap justify-end gap-2">
-                <Button size="sm" type="button" variant="ghost" disabled={busy || !phone.trim()}
+                <Button size="sm" type="button" variant="ghost" disabled={busy}
                   onClick={() => void sendAction("status")}>Trạng thái tin thử</Button>
-                <Button size="sm" type="submit" variant="secondary" disabled={busy || !phone.trim() || !visitDate}>Xem trước</Button>
+                <Button size="sm" type="submit" variant="secondary" disabled={busy || !visitDate}>Xem trước</Button>
               </div>
             </form>
           ) : null}
@@ -169,7 +161,7 @@ export function ReminderTestControl({ disabled, selectedVisitDate }: { disabled:
           <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
             <Button type="button" size="sm" variant="secondary" autoFocus disabled={busy} onClick={() => dialog.current?.close()}>Đóng</Button>
             {preview ? <Button type="button" size="sm" variant="secondary" disabled={busy}
-              onClick={() => setData(null)}>Sửa ngày hoặc số</Button> : null}
+              onClick={() => setData(null)}>Sửa ngày</Button> : null}
             {error || (data?.item && !inProgress && !preview && data.enabled && data.locked) ? <Button type="button" size="sm" variant="secondary"
               disabled={busy} onClick={() => void sendAction("status")}>Tải lại trạng thái</Button> : null}
             {canCancel ? <Button type="button" size="sm" variant="ghost" className="border border-rose-200 text-destructive"

@@ -70,7 +70,7 @@ Môi trường WASM kiểm tra các trạng thái và thứ tự claim trong m�
 
 ## Nút thử sau 15 phút (tạm thời)
 
-Nút nằm sau **Nhập số ngày** trong form **Tạo lịch nhắc** và không hiện khi sửa. Người dùng tự nhập số đã xác nhận; máy chủ phải kiểm tra khớp số cho phép trước khi trả bản xem trước đã che số. Chỉ xác nhận mới xếp tin thử. Luồng không dùng hồ sơ đang chọn, không ghi hay đổi lịch khám thật, không vào lịch sử khách và không tự hạch toán phí phòng khám. Một [yêu cầu Zalo ZBS qua SĐT thật](https://docs.zaloplatforms.com/docs/ZBS/gui-tin-template-qua-sdt/api-gui-tin-qua-sdt/api-gui-tin) có thể tính phí; chỉ dùng mẫu 681359. Lấy tên/mã từ hồ sơ sẵn có khớp đúng số được phép và ngày thật do người dùng chọn. Không tạo hồ sơ hoặc ngày hẹn giả; không cấu hình nội dung hồ sơ trong ENV. Zalo có thể từ chối mẫu hoặc tham số, không chuyển sang mẫu khác. “Zalo đã tiếp nhận” không có nghĩa điện thoại đã nhận. Tối đa một lần lấy tin để thử gửi, không tự gửi lại bất kể kết quả.
+Nút nằm sau **Nhập số ngày** trong form **Tạo lịch nhắc** và không hiện khi sửa. Tìm hồ sơ theo số trước; khi thẻ khách hiển thị mới có phần chọn ngày và nút thử. Nút thử dùng số của chính thẻ này, không yêu cầu nhập lại. Máy chủ phải kiểm tra khớp số cho phép trước khi trả bản xem trước đã che số. Chỉ xác nhận mới xếp tin thử. Luồng không dùng hồ sơ đang chọn, không ghi hay đổi lịch khám thật, không vào lịch sử khách và không tự hạch toán phí phòng khám. Một [yêu cầu Zalo ZBS qua SĐT thật](https://docs.zaloplatforms.com/docs/ZBS/gui-tin-template-qua-sdt/api-gui-tin-qua-sdt/api-gui-tin) có thể tính phí; chỉ dùng mẫu 681359. Lấy tên/mã từ hồ sơ sẵn có khớp đúng số được phép và ngày thật do người dùng chọn. Không tạo hồ sơ hoặc ngày hẹn giả; không cấu hình nội dung hồ sơ trong ENV. Zalo có thể từ chối mẫu hoặc tham số, không chuyển sang mẫu khác. “Zalo đã tiếp nhận” không có nghĩa điện thoại đã nhận. Tối đa một lần lấy tin để thử gửi, không tự gửi lại bất kể kết quả.
 
 Triển khai **chỉ luồng thử** trên môi trường được phép sử dụng:
 
@@ -98,7 +98,7 @@ select cron.schedule(
 );
 ```
 
-4. Gọi kiểm tra có xác thực lúc chưa xếp tin: phản hồi đúng `{"ok":true,"enabled":true,"claimed":0}`, 401 khi thiếu khóa. Mở form, bấm thử, nhập số của mình và chọn đúng ngày đã hẹn. Xác nhận chỉ khi số cuối, tên/mã và ngày trên mẫu đúng. Giờ lên lịch tính từ lúc xác nhận, không gửi trước hạn và không gửi đuổi ngoài cửa sổ cho phép. Nếu quá hạn trước khi claim, không dùng lượt thử. Có thể hủy trước giờ gửi. Chờ lịch kiểm tra mỗi phút, không phải giữ trình duyệt mở. Nếu trạng thái không rõ, soát qua Zalo bằng tracking ID; không lặp lại tin.
+4. Gọi kiểm tra có xác thực lúc chưa xếp tin: phản hồi đúng `{"ok":true,"enabled":true,"claimed":0}`, 401 khi thiếu khóa. Mở form, tìm hồ sơ bằng số của mình, kiểm tra thẻ rồi bấm thử và chọn đúng ngày đã hẹn. Xác nhận chỉ khi số cuối, tên/mã và ngày trên mẫu đúng. Giờ lên lịch tính từ lúc xác nhận, không gửi trước hạn và không gửi đuổi ngoài cửa sổ cho phép. Nếu quá hạn trước khi claim, không dùng lượt thử. Có thể hủy trước giờ gửi. Chờ lịch kiểm tra mỗi phút, không phải giữ trình duyệt mở. Nếu trạng thái không rõ, soát qua Zalo bằng tracking ID; không lặp lại tin.
 5. Khi xong, đặt `REMINDER_TEST_REAL_ENABLED=false` và triển khai lại; vô hiệu job `clinic-reminder-test`. Gỡ nút trong bản tiếp theo theo yêu cầu. Không đổi cron gửi khách hay cron token.
 
 Không ghi khóa Vault/giá trị HTTP auth vào log hoặc ảnh chụp. Không kích hoạt cron nếu môi trường hay tài khoản triển khai chưa được xác minh.

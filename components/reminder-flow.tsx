@@ -91,6 +91,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   const cancelDialog = useRef<HTMLDialogElement>(null);
   const actionInFlight = useRef(false);
   const search = useRef<HTMLInputElement>(null);
+  const lookupInput = useRef<HTMLInputElement>(null);
   const vietnamToday = todayVietnam(now);
   const selectedHistory = historyDate ?? vietnamToday;
   const isToday = selectedHistory === vietnamToday;
@@ -154,6 +155,22 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     window.scrollTo(0, 0);
   }
 
+  function clearCustomerSelection() {
+    setCustomer(null);
+    setChoice("");
+    setCustom("");
+    setExact("");
+    setPreviewDate("");
+    setPreviewSendAt("");
+  }
+
+  function changeCustomer() {
+    clearCustomerSelection();
+    setLookupPhone("");
+    setFormError("");
+    window.requestAnimationFrame(() => lookupInput.current?.focus());
+  }
+
   function startEdit(item?: Reminder) {
     if (item && !canEdit(item)) return;
     setEditing(item ?? null);
@@ -162,25 +179,31 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     setChoice(item ? "exact" : "");
     setExact(item?.visitDate ?? "");
     setCustom("");
+    setPreviewDate("");
+    setPreviewSendAt("");
     setInfo("");
     go("form");
   }
 
   async function findCustomer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (actionInFlight.current) return;
     setFormError("");
-    if (!normalizePhone(lookupPhone)) {
+    clearCustomerSelection();
+    const requestedPhone = normalizePhone(lookupPhone);
+    if (!requestedPhone) {
       setFormError("Nhập đúng số điện thoại Việt Nam.");
       return;
     }
-    if (actionInFlight.current) return;
     actionInFlight.current = true;
     setBusy(true);
-    setCustomer(null);
     try {
-      const result = await post<{ found: boolean; customer?: Customer }>("/api/reminders/customer", { pin, phone: lookupPhone });
-      if (result.found && result.customer) setCustomer(result.customer);
-      else setFormError("Chưa có hồ sơ cho số này. Tạo hồ sơ bên Gửi tin trước khi lên lịch nhắc.");
+      const result = await post<{ found: boolean; customer?: Customer }>("/api/reminders/customer", { pin, phone: requestedPhone });
+      if (!result.found) {
+        setFormError("Chưa có hồ sơ cho số này. Tạo hồ sơ bên Gửi tin trước khi lên lịch nhắc.");
+      } else if (!result.customer || normalizePhone(result.customer.phone) !== requestedPhone) {
+        setFormError("Hồ sơ trả về không khớp số vừa nhập. Vui lòng tìm lại.");
+      } else setCustomer(result.customer);
     } catch (caught) {
       setFormError(textError(caught));
     } finally {
@@ -421,58 +444,65 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
               <>
                 <CustomerCard customer={customer} note="Hồ sơ đã có." sticky={false} />
                 {!editing ? <button type="button" className="text-xs font-semibold text-[#8c2c50] underline"
-                  onClick={() => { setCustomer(null); setFormError(""); }}>Đổi khách</button> : null}
+                  onClick={changeCustomer}>Đổi khách</button> : null}
               </>
             ) : !editing ? (
               <Card className="space-y-2 border-border p-4">
                 <h2 className="text-sm font-semibold">Khách hàng</h2>
+                <p className="text-xs text-muted-foreground">Tìm đúng hồ sơ trước khi chọn ngày hoặc gửi thử.</p>
                 <form className="flex items-center gap-2" onSubmit={findCustomer}>
-                  <Input aria-label="Số điện thoại khách" inputMode="tel" name="phone" type="tel" maxLength={22} placeholder="Nhập SĐT khách"
-                    value={lookupPhone} disabled={busy} onChange={(e) => { setLookupPhone(e.target.value); setFormError(""); }} className="h-10 min-w-0" />
+                  <Input ref={lookupInput} aria-label="Số điện thoại khách" inputMode="tel" name="phone" type="tel" maxLength={22} placeholder="Nhập SĐT khách"
+                    value={lookupPhone} disabled={busy} onChange={(e) => {
+                      clearCustomerSelection();
+                      setLookupPhone(e.target.value);
+                      setFormError("");
+                    }} className="h-10 min-w-0" />
                   <Button size="sm" variant="secondary" disabled={busy}><Search className="size-4" aria-hidden="true" /> {busy ? "Đang tìm…" : "Tìm khách"}</Button>
                 </form>
               </Card>
             ) : null}
           </section>
-          <Card className="space-y-3 border-border p-4">
-            <fieldset className="space-y-2 border-t border-border">
-              <legend className="pt-0 text-sm font-semibold">Tái khám sau bao nhiêu ngày?</legend>
-              <div className="flex flex-wrap gap-1.5">
-                {([["3", "3 ngày"], ["5", "5 ngày"], ["7", "7 ngày"], ["custom", "Nhập số ngày"]] as const).map(([value, label]) =>
-                  <Button key={value} type="button" size="sm" variant="ghost" aria-pressed={choice === value}
-                    className="h-8 border border-border bg-white px-2.5 aria-pressed:border-pink-200 aria-pressed:bg-pink-50 aria-pressed:text-[#8c2c50]"
-                    onClick={() => { setChoice(value); setExact(""); setFormError(""); }}>{label}</Button>
-                )}
-                {!editing ? <ReminderTestControl disabled={busy} selectedVisitDate={visitDate} /> : null}
-              </div>
-              {choice === "custom" ? <Input type="number" aria-label="Số ngày tái khám" min={1} max={365} placeholder="1–365 ngày" value={custom}
-                className="h-9" autoFocus onChange={(e) => { setCustom(e.target.value); setFormError(""); }} /> : null}
-            </fieldset>
-            <label className="block space-y-1.5 border-t border-border pt-2">
-              <span className="block text-sm font-semibold">Hoặc chọn ngày cụ thể</span>
-              <VietnameseDateInput label="Ngày tái khám cụ thể" min={offsetDate("1", now)} max={offsetDate("365", now)}
-                placeholder="Chọn ngày tái khám" value={exact}
-                onChange={(next) => { setExact(next); setChoice(next ? "exact" : ""); setFormError(""); }} />
-            </label>
-            <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-border text-sm" aria-live="polite">
-              <div className="space-y-1 bg-secondary/50 px-2.5 py-2">
-                <dt className="text-xs font-medium text-muted-foreground">Ngày tái khám</dt><dd className="font-semibold">{timing?.ok ? formatReminderNoticeDate(visitDate) : visitDate ? dateText(visitDate) : "Chưa chọn"}</dd>
-              </div>
-              <div className="space-y-1 border-l border-border bg-pink-50 px-2.5 py-2">
-                <dt className="flex flex-wrap justify-between gap-x-1 text-xs font-medium text-[#8c2c50]">
-                  <span>Zalo dự kiến gửi</span>{timing?.ok && !unchanged ? <span>Trước {timing.leadDays} ngày</span> : null}
-                </dt>
-                <dd className="font-semibold text-[#8c2c50]">{unchanged && editing ? sendText(editing.sendAt) : timing?.ok ? sendText(timing.sendAt) : "—"}</dd>
-              </div>
-            </dl>
-            {!unchanged && timing && !timing.ok ? <p role="status" className="text-xs font-medium text-destructive">{timing.message}</p> : null}
-            {choice === "custom" && custom && !visitDate ? <p role="status" className="text-xs text-destructive">Nhập số ngày từ 1 đến 365.</p> : null}
-            {unchanged ? <p className="text-xs text-muted-foreground">Chọn ngày khác nếu cần đổi thời điểm nhắc.</p> : null}
-          </Card>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
-            <p className="text-xs text-muted-foreground">Kiểm tra nội dung tin ở bước tiếp theo.</p>
-            <Button type="button" size="sm" disabled={!customer || !timing?.ok || unchanged || busy} onClick={openPreview}>OK, xem trước</Button>
-          </div>
+          {customer ? <div className="space-y-3" aria-label="Chi tiết lịch nhắc">
+            <Card className="space-y-3 border-border p-4">
+              <fieldset className="space-y-2 border-t border-border">
+                <legend className="pt-0 text-sm font-semibold">Tái khám sau bao nhiêu ngày?</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {([["3", "3 ngày"], ["5", "5 ngày"], ["7", "7 ngày"], ["custom", "Nhập số ngày"]] as const).map(([value, label]) =>
+                    <Button key={value} type="button" size="sm" variant="ghost" aria-pressed={choice === value}
+                      className="h-8 border border-border bg-white px-2.5 aria-pressed:border-pink-200 aria-pressed:bg-pink-50 aria-pressed:text-[#8c2c50]"
+                      onClick={() => { setChoice(value); setExact(""); setFormError(""); }}>{label}</Button>
+                  )}
+                  {!editing ? <ReminderTestControl key={customer.phone} disabled={busy} phone={customer.phone} selectedVisitDate={visitDate} /> : null}
+                </div>
+                {choice === "custom" ? <Input type="number" aria-label="Số ngày tái khám" min={1} max={365} placeholder="1–365 ngày" value={custom}
+                  className="h-9" autoFocus onChange={(e) => { setCustom(e.target.value); setFormError(""); }} /> : null}
+              </fieldset>
+              <label className="block space-y-1.5 border-t border-border pt-2">
+                <span className="block text-sm font-semibold">Hoặc chọn ngày cụ thể</span>
+                <VietnameseDateInput label="Ngày tái khám cụ thể" min={offsetDate("1", now)} max={offsetDate("365", now)}
+                  placeholder="Chọn ngày tái khám" value={exact}
+                  onChange={(next) => { setExact(next); setChoice(next ? "exact" : ""); setFormError(""); }} />
+              </label>
+              <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-border text-sm" aria-live="polite">
+                <div className="space-y-1 bg-secondary/50 px-2.5 py-2">
+                  <dt className="text-xs font-medium text-muted-foreground">Ngày tái khám</dt><dd className="font-semibold">{timing?.ok ? formatReminderNoticeDate(visitDate) : visitDate ? dateText(visitDate) : "Chưa chọn"}</dd>
+                </div>
+                <div className="space-y-1 border-l border-border bg-pink-50 px-2.5 py-2">
+                  <dt className="flex flex-wrap justify-between gap-x-1 text-xs font-medium text-[#8c2c50]">
+                    <span>Zalo dự kiến gửi</span>{timing?.ok && !unchanged ? <span>Trước {timing.leadDays} ngày</span> : null}
+                  </dt>
+                  <dd className="font-semibold text-[#8c2c50]">{unchanged && editing ? sendText(editing.sendAt) : timing?.ok ? sendText(timing.sendAt) : "—"}</dd>
+                </div>
+              </dl>
+              {!unchanged && timing && !timing.ok ? <p role="status" className="text-xs font-medium text-destructive">{timing.message}</p> : null}
+              {choice === "custom" && custom && !visitDate ? <p role="status" className="text-xs text-destructive">Nhập số ngày từ 1 đến 365.</p> : null}
+              {unchanged ? <p className="text-xs text-muted-foreground">Chọn ngày khác nếu cần đổi thời điểm nhắc.</p> : null}
+            </Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
+              <p className="text-xs text-muted-foreground">Kiểm tra nội dung tin ở bước tiếp theo.</p>
+              <Button type="button" size="sm" disabled={!timing?.ok || unchanged || busy} onClick={openPreview}>OK, xem trước</Button>
+            </div>
+          </div> : null}
         </>
       ) : customer ? (
         <>
