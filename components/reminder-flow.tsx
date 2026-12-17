@@ -413,9 +413,10 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
           ))}
         </div>
         <Button type="button" variant="ghost" size="sm"
-          className="ml-auto h-10 shrink-0 gap-1.5 rounded-full border border-[#edacc1] bg-[#fdebf2] px-3
-            text-[#6c2b46] hover:border-[#e483a4] hover:bg-[#fbdfea] focus-visible:ring-[#994165] focus-visible:ring-offset-2"
-          onClick={() => startEdit()}><Plus className="size-4" aria-hidden="true" /> Tạo lịch nhắc</Button>
+          className="ml-auto h-10 shrink-0 gap-1.5 rounded-full border border-[#f16891] bg-[#f16891] px-2 sm:px-3
+            text-[0.9375rem] font-bold text-white [text-shadow:0_1px_1px_#742443] hover:bg-[#f16891] hover:shadow-sm
+            focus-visible:ring-[#994165] focus-visible:ring-offset-2"
+          onClick={() => startEdit()}><Plus className="size-4 stroke-[2.5] [filter:drop-shadow(0_1px_1px_#742443)]" aria-hidden="true" /> Tạo lịch nhắc</Button>
       </div>
       {view === "pending" ? (
         <div className="space-y-2">

@@ -504,8 +504,7 @@ export function SendFlow() {
             note={existed ? "Hồ sơ đã có." : "Đã lưu hồ sơ và cấp mã KH."}
             onUpdated={setCustomer}
           />
-          <Button type="button" size="sm" className="w-full bg-[#c02e64] text-white hover:bg-[#a82354]
-            focus-visible:ring-[#994165] focus-visible:ring-offset-2" onClick={() => openReminders(customer)}>
+          <Button type="button" variant="ghost" size="sm" className="w-full border border-border bg-card" onClick={() => openReminders(customer)}>
             <CalendarDays className="size-4" aria-hidden="true" /> Nhắc tái khám
           </Button>
           <section aria-labelledby="send-template-heading" className="space-y-2.5">
