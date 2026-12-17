@@ -319,6 +319,11 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   const exceptions = list?.exceptions?.filter((item) => EXCEPTION_STATUS.has(item.status) || Boolean(item.errorMessage)) ?? [];
   const listRows = list?.items ?? [];
   const morning = view === "pending" ? list?.morningQueue : undefined;
+  const morningStop = morning?.reason && Object.hasOwn(MORNING_STOP_LABELS, morning.reason)
+    ? MORNING_STOP_LABELS[morning.reason] : null;
+  const showMorningWarning = morning && Boolean(
+    morning.legacyPending || morning.pastPending || (morning.afterWindow && morning.dueRemaining) || morningStop
+  );
 
   if (screen === "list") return (
     <main className="space-y-4 px-4 pb-8 lg:px-0" aria-labelledby="reminder-heading">
@@ -379,12 +384,11 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       {listError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-900">
         <span>{listError}</span><Button type="button" size="sm" variant="secondary" onClick={() => setRefresh((v) => v + 1)}>Tải lại</Button>
       </div> : null}
-      {morning ? <div role="status" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-        <p><strong>Khung gửi 09:00–09:29</strong>{morning.dueRemaining !== null ? " · " + morning.dueRemaining + " tin sáng nay còn chờ" : ""}</p>
+      {showMorningWarning ? <div role="status" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
         {morning.legacyPending ? <p>{morning.legacyPending} lịch 20:00 cũ còn chờ; không tự đổi giờ hoặc gửi.</p> : null}
         {morning.pastPending ? <p>{morning.pastPending} lịch trước khung sáng nay còn chờ, gồm cả lịch cũ nếu có. Không gửi bù.</p> : null}
         {morning.afterWindow && morning.dueRemaining ? <p>Đã qua khung sáng. {morning.dueRemaining} tin chưa được gửi; cần rà soát.</p> : null}
-        {morning.reason && Object.hasOwn(MORNING_STOP_LABELS, morning.reason) ? <p>{MORNING_STOP_LABELS[morning.reason]}</p> : null}
+        {morningStop ? <p>{morningStop}</p> : null}
       </div> : null}
       <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-sm">
         <table className="w-full text-left text-sm" aria-label={view === "pending" ? "Danh sách chờ gửi" : isToday ? "Danh sách đã gửi hôm nay" : "Danh sách đã gửi ngày " + dateText(selectedHistory)}>
