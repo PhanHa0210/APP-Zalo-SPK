@@ -1,7 +1,7 @@
 import { findCustomer, toCustomer } from "@/lib/customers";
 import { AppError, readJson } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
-import { calculateReminder, morningReminderPlanningEnabled, reminderMorningWindow, reminderSentDay, vietnamTodayBounds } from "@/lib/reminder-date";
+import { calculateReminder, morningReminderPlanningEnabled, reminderMorningWindow, reminderPendingSendDay, reminderSentDay, vietnamTodayBounds } from "@/lib/reminder-date";
 import { getSupabase } from "@/lib/supabase";
 import { publicCustomerName } from "@/lib/templates";
 import { assertPin } from "@/lib/validators";
@@ -71,8 +71,15 @@ export async function listReminders(body: Record<string, unknown>) {
   if (body.view === "today" && !day) {
     throw new AppError("Chọn ngày gửi hợp lệ và không muộn hơn hôm nay (giờ Việt Nam).", "VALIDATION", 400);
   }
+  const pendingDay = body.view === "pending" && body.date !== undefined ? reminderPendingSendDay(body.date) : null;
+  if (body.view === "pending" && body.date !== undefined && !pendingDay) {
+    throw new AppError("Chọn ngày dự kiến gửi hợp lệ (giờ Việt Nam).", "VALIDATION", 400);
+  }
   const supabase = getSupabase();
   const read = (view: "pending" | "today" | "exceptions", query = "") => {
+    if (view === "pending" && pendingDay) return supabase.rpc("list_pending_appointment_reminders_on_date", {
+      p_start: pendingDay.start, p_end: pendingDay.end, p_query: query,
+    });
     const { start, end } = view === "today" && day ? day : current;
     return supabase.rpc("list_appointment_reminders", { p_view: view, p_start: start, p_end: end, p_query: query });
   };
@@ -83,6 +90,9 @@ export async function listReminders(body: Record<string, unknown>) {
     morning ? supabase.rpc("morning_reminder_counts", { p_send_at: new Date(morning.opens).toISOString() })
       .abortSignal(AbortSignal.timeout(3_000)) : null,
   ]);
+  if (pendingDay && (selected.error?.code === "PGRST202" || selected.error?.code === "42883")) {
+    throw new AppError("Máy chủ chưa cập nhật bộ lọc ngày gửi. Chọn Tất cả ngày để xem danh sách.", "CONFIG", 503);
+  }
   if (selected.error || exceptionRows?.error) {
     throw new AppError("Không đọc được danh sách lịch nhắc", "UNKNOWN", 502);
   }
@@ -96,7 +106,7 @@ export async function listReminders(body: Record<string, unknown>) {
     reason: typeof count?.pause_reason === "string" ? count.pause_reason : null,
     afterWindow: now.getTime() >= morning.closes,
   } : null;
-  return { ...(day ? { date: day.date } : {}), ...(morningQueue ? { morningQueue } : {}),
+  return { ...(day || pendingDay ? { date: (day ?? pendingDay)!.date } : {}), ...(morningQueue ? { morningQueue } : {}),
     items: rows.slice(0, 200).map(toItem), exceptions: exceptions.slice(0, 200).map(toItem), hasMore: rows.length > 200 };
 
 }

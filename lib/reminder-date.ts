@@ -82,6 +82,14 @@ export function vietnamTodayBounds(now = new Date()) {
   return { start: new Date(start).toISOString(), end: new Date(start + DAY_MS).toISOString() };
 }
 
+/** Filter planned send_at by a Vietnam calendar day. Future dates are valid. */
+export function reminderPendingSendDay(value: unknown) {
+  if (typeof value !== "string") return null;
+  const ms = parseDay(value);
+  if (ms === null) return null;
+  return { date: value, start: new Date(ms - VN_MS).toISOString(), end: new Date(ms - VN_MS + DAY_MS).toISOString() };
+}
+
 /** Select an actual-send reporting day. Undefined defaults to the current Vietnam calendar day. */
 export function reminderSentDay(value: unknown, now = new Date()) {
   const today = todayVietnam(now);

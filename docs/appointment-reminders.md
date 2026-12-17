@@ -70,44 +70,21 @@ PGLITE_MODULE="$test_dir/node_modules/@electric-sql/pglite/dist/index.js" node t
 
 Môi trường WASM kiểm tra các trạng thái và thứ tự claim trong một kết nối PostgreSQL; không thay thế diễn tập đa kết nối trên staging. Bản này không có thao tác tự thử lại, không có nút quyết toán phí chưa ghi, và theo dõi giao tin tối đa ba ngày; trường hợp cần can thiệp phải được người vận hành đối soát trước.
 
-## Nút thử sau 15 phút (tạm thời)
+## Gửi ngay một lịch nhắc
 
-Nút nằm sau **Nhập số ngày** trong form **Tạo lịch nhắc** và không hiện khi sửa. Tìm hồ sơ theo số trước; khi thẻ khách hiển thị mới có phần chọn ngày và nút thử. Nút thử dùng số của chính thẻ này, không yêu cầu nhập lại. Máy chủ phải kiểm tra khớp số cho phép trước khi trả bản xem trước đã che số. Chỉ xác nhận mới xếp tin thử. Luồng không dùng hồ sơ đang chọn, không ghi hay đổi lịch khám thật, không vào lịch sử khách và không tự hạch toán phí phòng khám. Một [yêu cầu Zalo ZBS qua SĐT thật](https://docs.zaloplatforms.com/docs/ZBS/gui-tin-template-qua-sdt/api-gui-tin-qua-sdt/api-gui-tin) có thể tính phí; chỉ dùng mẫu 681359. Lấy tên/mã từ hồ sơ sẵn có khớp đúng số được phép và ngày thật do người dùng chọn. Không tạo hồ sơ hoặc ngày hẹn giả; không cấu hình nội dung hồ sơ trong ENV. Zalo có thể từ chối mẫu hoặc tham số, không chuyển sang mẫu khác. “Zalo đã tiếp nhận” không có nghĩa điện thoại đã nhận. Tối đa một lần lấy tin để thử gửi, không tự gửi lại bất kể kết quả.
+- Mở Nhắc lịch ở **Đã gửi hôm nay**. **Chờ gửi** giữ mặc định **Tất cả ngày**; có thể chọn ngày dự kiến **gửi** (không phải ngày tái khám), kể cả ngày tương lai, theo giờ Việt Nam và kết hợp tìm theo khách.
+- Chỉ có **Gửi ngay** đối với hàng đang chờ và ngày tái khám còn ở tương lai. Bản xem trước đúng mẫu 681359, khóa theo hồ sơ, số, phiên bản và nội dung; hết hạn sau 4 phút. Chỉ bước xác nhận mới yêu cầu gửi. Đây là tin thật có thể phát sinh phí. Tin được nhận việc sẽ không tự gửi lại ở lịch 09:00, kể cả khi kết quả chưa rõ.
+- Dùng khóa chung của worker và CAS theo đúng hàng/phiên bản. Chỉ gửi một lần; kết quả không rõ không đẩy lại về hàng chờ. Kiểm tra hạn mức Zalo, số dư và token trước gửi. Khi Zalo đã tiếp nhận, màn hình không khẳng định điện thoại đã nhận. Kết quả được lưu cùng lịch sử của Nhắc lịch theo giờ tiếp nhận thực tế.
+- Migration bổ sung `supabase/migrations/202612170005_reminder_send_now.sql` sau 0004, không đổi schema nền hay sửa khách/lịch hiện tại. Không bật gửi thật chỉ để thử UI. Sau khi triển khai trên máy chủ thực sự được phép sử dụng, nếu người chịu trách nhiệm đã duyệt gửi thật thì đặt `REMINDER_ZALO_SEND_NOW_ENABLED=true` và `REMINDER_SEND_NOW_CONFIRMATION_SECRET` là khóa ngẫu nhiên riêng tối thiểu 32 ký tự ở Production, rồi deploy lại. Không bắt buộc bật cron, cờ tự gửi hoặc cutoff 09:00. Không đưa khóa lên client hoặc Git.
+- Thiếu cờ, khóa, migration, quyền PIN hoặc điều kiện Zalo thì app không phát tin. Nếu SQL 0005 chưa được áp dụng, những phần phụ thuộc trả thông báo; vẫn xem được **Tất cả ngày** hoặc **Đã gửi hôm nay**.
 
-Triển khai **chỉ luồng thử** trên môi trường được phép sử dụng:
+## Dừng thử 15 phút
 
-1. Áp dụng hai migration bổ sung `supabase/migrations/202612160002_reminder_test.sql` và `supabase/migrations/202612170003_reminder_test_real_visit.sql` theo thứ tự. Nếu đã áp dụng 0002 bản gửi thường, chỉ cần bản 0003; không chạy lại schema nền. Mọi dữ liệu thử nằm ở `reminder_test_jobs`.
-2. Đặt ba biến server: `REMINDER_TEST_REAL_ENABLED=true`, `REMINDER_TEST_PHONE` chỉ đúng số chủ app đã đồng ý nhận thử, và `REMINDER_TEST_CRON_SECRET` một chuỗi ngẫu nhiên riêng ít nhất 32 ký tự. Không đặt trong frontend, Git, log hoặc cùng giá trị PIN/khóa Supabase/khóa nhắc thật. Worker sử dụng access token Zalo hiện tại còn hạn, không tự refresh. Giữ gửi khách cũ ở trạng thái hiện tại.
-3. Sau khi build chạy trên đúng host, lưu hai mục Vault riêng `clinic_reminder_test_origin` (HTTPS, không dấu gạch cuối) và `clinic_reminder_test_bearer` (cùng test secret). Chỉ dùng một job định kỳ phút:
-
-```sql
-select cron.schedule(
-  'clinic-reminder-test',
-  '* * * * *',
-  $job$
-    select net.http_post(
-      url := (select decrypted_secret from vault.decrypted_secrets
-              where name = 'clinic_reminder_test_origin') || '/api/cron/reminder-test',
-      headers := jsonb_build_object(
-        'Content-Type', 'application/json',
-        'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets
-                                        where name = 'clinic_reminder_test_bearer')
-      ),
-      body := '{}'::jsonb,
-      timeout_milliseconds := 20000
-    );
-  $job$
-);
-```
-
-4. Gọi kiểm tra có xác thực lúc chưa xếp tin: phản hồi đúng `{"ok":true,"enabled":true,"claimed":0}`, 401 khi thiếu khóa. Mở form, tìm hồ sơ bằng số của mình, kiểm tra thẻ rồi bấm thử và chọn đúng ngày đã hẹn. Xác nhận chỉ khi số cuối, tên/mã và ngày trên mẫu đúng. Giờ lên lịch tính từ lúc xác nhận, không gửi trước hạn và không gửi đuổi ngoài cửa sổ cho phép. Nếu quá hạn trước khi claim, không dùng lượt thử. Có thể hủy trước giờ gửi. Chờ lịch kiểm tra mỗi phút, không phải giữ trình duyệt mở. Nếu trạng thái không rõ, soát qua Zalo bằng tracking ID; không lặp lại tin.
-5. Khi xong, đặt `REMINDER_TEST_REAL_ENABLED=false` và triển khai lại; vô hiệu job `clinic-reminder-test`. Gỡ nút trong bản tiếp theo theo yêu cầu. Không đổi cron gửi khách hay cron token.
-
-Không ghi khóa Vault/giá trị HTTP auth vào log hoặc ảnh chụp. Không kích hoạt cron nếu môi trường hay tài khoản triển khai chưa được xác minh.
+Nút và luồng thử 15 phút đã dừng. API đã khóa cứng và worker không đọc hàng đợi/không gọi Zalo dù ENV cũ còn bật. Giữ nguyên các bảng và lịch sử đã có. Nếu còn Supabase Cron `clinic-reminder-test`, người vận hành có thể tắt **riêng job này** sau khi deploy thành công. Không thay job gửi thường hay cron token.
 
 ## Lập lịch mặc định 09:00; gửi tự động vẫn tắt mặc định
 
-Luồng thử 15 phút tiếp tục dùng cấu hình và cron riêng, không đổi. Bản trên Git **đổi giờ của lịch tạo mới sang 09:00**, không đổi giờ hàng đã lưu, không tự chạy SQL hay gửi tin. Không áp dụng migration, đặt ENV hoặc triển khai trong lúc đang chờ một tin thử 15 phút cần giữ nguyên bản chạy.
+Luồng thử 15 phút đã dừng và không liên quan tới khung sáng. Bản trên Git **đổi giờ của lịch tạo mới sang 09:00**, không đổi giờ hàng đã lưu, không tự chạy SQL hay gửi tin.
 
 1. Chuẩn bị trên staging với dữ liệu giả. Áp dụng riêng migration bổ sung `supabase/migrations/202612170004_morning_reminder_dispatch.sql` sau schema nhắc lịch 0001; không chạy lại schema nền. Bản này thêm khóa nhận việc và theo dõi khung sáng, không thay dòng lịch 20:00.
 2. Màn tạo/chỉnh/xem trước và API mặc định tính cùng 09:00 giờ Việt Nam, **không cần thêm ENV cho giao diện**. Nếu Production còn lưu biến **`NEXT_PUBLIC_REMINDER_MORNING_PLANNING_ENABLED=false`** từ trước, xóa biến đó rồi Redeploy để dùng mặc định 09:00. Chỉ giữ `false` khi chủ vận hành chủ động quay lại 20:00; giữ gửi tự động tắt khi đối soát lịch đã đặt. Đây chỉ là cờ giờ đặt lịch, không phải khóa gửi. Worker tối cũ trả trạng thái không hoạt động ở chế độ 09:00 mặc định để không lấy nhầm lịch sáng. Các quy tắc trước 1/2/3 ngày giữ nguyên; nếu đã qua 09:00 của ngày phải nhắc thì app báo rõ, không tự đổi ngày.

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CustomerCard, type Customer } from "@/components/customer-card";
 import { ZaloMessageCard } from "@/components/message-preview";
-import { ReminderTestControl } from "@/components/reminder-test-control";
+import { ReminderSendNowDialog } from "@/components/reminder-send-now-dialog";
 import { ChevronLeft, Clock3, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { post, type ApiError } from "@/components/api";
 import { useSession } from "@/components/pin-gate";
@@ -77,7 +77,10 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
 }) {
   const { pin, logout } = useSession();
   const [screen, setScreen] = useState<Screen>(initialCustomer ? "form" : "list");
-  const [view, setView] = useState<View>("pending");
+  const [view, setView] = useState<View>("today");
+  const [pendingDate, setPendingDate] = useState("");
+  const [sendItem, setSendItem] = useState<Reminder | null>(null);
+  const [sendNotice, setSendNotice] = useState<{ state: "accepted" | "unknown" | "failed"; message: string } | null>(null);
   const [historyDate, setHistoryDate] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [list, setList] = useState<ReminderList | null>(null);
@@ -123,7 +126,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       fetching = true;
       try {
         const result = await post<ReminderList>("/api/reminders/list", {
-          pin, view, ...(view === "pending" ? { query: query.trim() } : { date: selectedHistory }),
+          pin, view, ...(view === "pending" ? { query: query.trim(), ...(pendingDate ? { date: pendingDate } : {}) } : { date: selectedHistory }),
         }, abort.signal);
         if (!abort.signal.aborted) {
           setList(result);
@@ -146,7 +149,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       window.clearTimeout(delay);
       window.clearInterval(poll);
     };
-  }, [pin, logout, view, query, screen, refresh, selectedHistory]);
+  }, [pin, logout, view, query, screen, refresh, selectedHistory, pendingDate]);
 
   useEffect(() => {
     if (cancelItem && cancelDialog.current && !cancelDialog.current.open) cancelDialog.current.showModal();
@@ -268,6 +271,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         await post("/api/reminders/create", { pin, phone: customer.phone, visitDate: previewDate, expectedSendAt: previewSendAt });
       }
       setInfo(editing ? "Đã cập nhật lịch nhắc. Tin chưa được gửi." : "Đã lưu lịch nhắc. Tin chưa được gửi.");
+      setPendingDate("");
       setView("pending");
       setQuery("");
       setRefresh((value) => value + 1);
@@ -329,15 +333,24 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         {([["today", isToday ? "Đã gửi hôm nay" : "Đã gửi"], ["pending", "Chờ gửi"]] as const).map(([value, label]) => (
           <Button key={value} type="button" variant="ghost" size="sm" aria-pressed={view === value}
             className="border border-border bg-white aria-pressed:border-pink-200 aria-pressed:bg-pink-50 aria-pressed:text-[#8c2c50]"
-            onClick={() => { setView(value); setInfo(""); }}>{label}</Button>
+            onClick={() => { setView(value); setInfo(""); setSendNotice(null); }}>{label}</Button>
         ))}
       </div>
       {view === "pending" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="relative w-full max-w-[365px]">
-            <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" aria-hidden="true" />
-            <Input ref={search} type="search" aria-label="Tìm lịch chờ gửi" placeholder="Tên, số điện thoại hoặc mã khách"
-              maxLength={60} className="h-10 bg-white pl-9 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="relative w-full sm:max-w-[365px]">
+              <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" aria-hidden="true" />
+              <Input ref={search} type="search" aria-label="Tìm lịch chờ gửi" placeholder="Tên, số điện thoại hoặc mã khách"
+                maxLength={60} className="h-10 bg-white pl-9 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <label className="space-y-1">
+              <span className="block text-xs font-semibold text-secondary-foreground">Lọc theo ngày gửi</span>
+              <VietnameseDateInput label="Ngày gửi dự kiến" className="w-44" min="2000-01-01" max="2099-12-31"
+                placeholder="Tất cả ngày" value={pendingDate} onChange={setPendingDate} />
+            </label>
+            {pendingDate ? <Button type="button" size="sm" variant="secondary" className="border border-border bg-white"
+              onClick={() => setPendingDate("")}>Tất cả ngày</Button> : null}
           </div>
           <p className="text-xs text-muted-foreground">Sắp theo giờ gửi · Giờ Việt Nam</p>
         </div>
@@ -361,6 +374,8 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         </div>
       )}
       {info ? <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{info}</p> : null}
+      {sendNotice ? <p role={sendNotice.state === "accepted" ? "status" : "alert"}
+        className={"rounded-xl px-3 py-2 text-sm " + (sendNotice.state === "accepted" ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950")}>{sendNotice.message}</p> : null}
       {listError ? <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-900">
         <span>{listError}</span><Button type="button" size="sm" variant="secondary" onClick={() => setRefresh((v) => v + 1)}>Tải lại</Button>
       </div> : null}
@@ -404,13 +419,16 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                     <Button type="button" size="sm" variant="ghost" aria-label={"Hủy nhắc " + item.customerName}
                       className="h-9 border border-rose-200 bg-rose-50 px-2.5 text-destructive hover:bg-rose-100"
                       onClick={() => { setCancelError(""); setCancelItem(item); }}><Trash2 className="size-4" aria-hidden="true" /> Hủy nhắc</Button>
+                    {item.visitDate > vietnamToday ? <Button type="button" size="sm" disabled={busy}
+                      aria-label={"Gửi ngay cho " + item.customerName} className="h-9 whitespace-nowrap px-2.5"
+                      onClick={() => { setInfo(""); setSendNotice(null); setSendItem(item); }}>Gửi ngay</Button> : null}
                   </div> : <span className="text-xs whitespace-nowrap text-muted-foreground">Đã đến giờ gửi</span>}
                 </td> : null}
               </tr>;
             })}
             {!listRows.length && !listError ? <tr><td colSpan={view === "pending" ? 5 : 4}
               className="px-4 py-5 text-sm text-muted-foreground" role="status">
-              {loadingList ? "Đang tải…" : view === "today" ? (isToday ? "Chưa có tin đã gửi hôm nay." : "Chưa có tin đã gửi ngày " + dateText(selectedHistory) + ".") : query.trim() ? "Không tìm thấy lịch chờ gửi phù hợp." : "Chưa có lịch chờ gửi."}
+              {loadingList ? "Đang tải…" : view === "today" ? (isToday ? "Chưa có tin đã gửi hôm nay." : "Chưa có tin đã gửi ngày " + dateText(selectedHistory) + ".") : (query.trim() || pendingDate) ? "Không tìm thấy lịch chờ gửi phù hợp." : "Chưa có lịch chờ gửi."}
             </td></tr> : null}
           </tbody>
         </table>
@@ -431,6 +449,9 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
           <p className="mt-2 text-xs text-muted-foreground">Không tự gửi lại tin chưa rõ kết quả. Kiểm tra trạng thái trong Zalo trước.</p>
         </details>
       ) : null}
+      {sendItem ? <ReminderSendNowDialog key={sendItem.id + ":" + sendItem.version} id={sendItem.id} version={sendItem.version}
+        pin={pin} onLogout={logout} onClose={() => setSendItem(null)}
+        onOutcome={(result) => { setSendItem(null); setSendNotice(result); setRefresh((v) => v + 1); }} /> : null}
       <dialog ref={cancelDialog} aria-labelledby="cancel-reminder-title" aria-describedby="cancel-reminder-detail"
         className="m-auto w-[min(27rem,calc(100%_-_2rem))] rounded-2xl border border-border bg-white p-5 shadow-2xl backdrop:bg-black/30"
         onClose={() => setCancelItem(null)} onCancel={(event) => { if (busy) event.preventDefault(); }}>
@@ -469,7 +490,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
             ) : !editing ? (
               <Card className="space-y-2 border-border p-4">
                 <h2 className="text-sm font-semibold">Khách hàng</h2>
-                <p className="text-xs text-muted-foreground">Tìm đúng hồ sơ trước khi chọn ngày hoặc gửi thử.</p>
+                <p className="text-xs text-muted-foreground">Tìm đúng hồ sơ trước khi chọn ngày gửi.</p>
                 <form className="flex items-center gap-2" onSubmit={findCustomer}>
                   <Input ref={lookupInput} aria-label="Số điện thoại khách" inputMode="tel" name="phone" type="tel" maxLength={22} placeholder="Nhập SĐT khách"
                     value={lookupPhone} disabled={busy} onChange={(e) => {
@@ -492,7 +513,6 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                       className="h-8 border border-border bg-white px-2.5 aria-pressed:border-pink-200 aria-pressed:bg-pink-50 aria-pressed:text-[#8c2c50]"
                       onClick={() => { setChoice(value); setExact(""); setFormError(""); }}>{label}</Button>
                   )}
-                  {!editing ? <ReminderTestControl key={customer.phone} disabled={busy} phone={customer.phone} selectedVisitDate={visitDate} /> : null}
                 </div>
                 {choice === "custom" ? <Input type="number" aria-label="Số ngày tái khám" min={1} max={365} placeholder="1–365 ngày" value={custom}
                   className="h-9" autoFocus onChange={(e) => { setCustom(e.target.value); setFormError(""); }} /> : null}
