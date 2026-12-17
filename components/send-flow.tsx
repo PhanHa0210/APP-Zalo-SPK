@@ -7,6 +7,7 @@ import { ClinicHeader } from "@/components/clinic-header";
 import { DailyMessageList } from "@/components/daily-messages";
 import { CustomerCard, type Customer } from "@/components/customer-card";
 import { MessagePreview, ReminderMessagePreview } from "@/components/message-preview";
+import { MoneyAmount } from "@/components/money-amount";
 import { ReminderFlow } from "@/components/reminder-flow";
 import { MESSAGE_STATUS, type MessageState } from "@/components/message-status";
 import { useSession } from "@/components/pin-gate";
@@ -896,14 +897,14 @@ function BalanceBar({ balance, desktop = false }: { balance: number | null | und
             <p className={`text-xs font-medium ${alert ? "text-destructive" : "text-muted-foreground"}`}>{title}</p>
             <p className={`mt-0.5 text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{note}</p>
           </div>
-          <p className={`shrink-0 text-3xl font-bold leading-none tabular-nums ${alert ? "text-destructive" : "text-brand-ink"}`}>
-            {formatVnd(balance)}
+          <p className="shrink-0 text-3xl font-bold leading-none">
+            <MoneyAmount warning={alert}>{formatVnd(balance)}</MoneyAmount>
           </p>
         </div>
         <div className="hidden lg:block">
           <p className={`text-xs font-medium ${alert ? "text-destructive" : "text-muted-foreground"}`}>{title}</p>
-          <p className={`mt-1 wrap-anywhere text-xl font-bold leading-none tabular-nums xl:text-2xl ${alert ? "text-destructive" : "text-brand-ink"}`}>
-            {formatVnd(balance)}
+          <p className="mt-1 wrap-anywhere text-xl font-bold leading-none xl:text-2xl">
+            <MoneyAmount warning={alert}>{formatVnd(balance)}</MoneyAmount>
           </p>
           <p className={`mt-1.5 text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{note}</p>
         </div>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { post, type ApiError } from "@/components/api";
 import { ZaloMessageCard } from "@/components/message-preview";
+import { MoneyAmount } from "@/components/money-amount";
 import { Button } from "@/components/ui/button";
 import { displayPhone } from "@/lib/phone";
 
@@ -96,7 +97,7 @@ export function ReminderSendNowDialog({ id, version, pin, onClose, onLogout, onO
           ]}
           closing={<>Quý khách vui lòng kiểm tra lịch làm việc của bác sĩ <strong>{preview.doctorName}</strong> trước khi đến khám.</>}
         />
-        <p className="text-sm text-muted-foreground">Phí dự kiến: {new Intl.NumberFormat("vi-VN").format(preview.feeVnd)} ₫ nếu Zalo tiếp nhận. Phí thực tế theo Zalo.</p>
+        <p className="text-sm text-muted-foreground">Phí dự kiến: <MoneyAmount className="font-semibold">{new Intl.NumberFormat("vi-VN").format(preview.feeVnd)} ₫</MoneyAmount> nếu Zalo tiếp nhận. Phí thực tế theo Zalo.</p>
       </div> : null}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button type="button" size="sm" variant="secondary" autoFocus disabled={sending} onClick={() => dialog.current?.close()}>Đóng</Button>

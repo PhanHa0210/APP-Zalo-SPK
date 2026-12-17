@@ -8,6 +8,7 @@
 ## Thành phần dùng lại
 - **Button**: `default` (hồng đặc, chữ và icon trắng, không đổ bóng), `outline`, `secondary`, `ghost`, `destructive` (nền cảnh báo nhẹ). Các kích thước `xs` / `sm` / mặc định tương ứng thang 36 / 40 / 48 px. Có vòng focus thấy được và trạng thái disabled chung.
 - **Card / Input / VietnameseDateInput / Label**: dùng nền, viền, bán kính và thang kích thước chung. **MessageListCard / MessageStatusBadge** dùng cùng ngôn ngữ cho Tin gửi hôm nay, Nhắc lịch và Thống kê trong Quản lý. Thẻ mẫu Zalo giữ thứ tự và nội dung đã duyệt.
+- **MoneyAmount**: số dư và khoản phí bình thường dùng màu thương hiệu đầy đủ; số dư thấp vẫn dùng màu cảnh báo. Không đổi cách định dạng hoặc tính tiền.
 - **Tabs**: menu **Gửi tin | Nhắc lịch** là nhóm nổi dưới logo; **Đã gửi hôm nay | Chờ gửi** là chữ/gạch chân, không phải hai nút pill nữa. Hành động tạo lịch đứng cạnh nhóm tab; màn rất hẹp xuống dòng.
 - Bốn lựa chọn gửi nhanh là **Quy định**, **Xét nghiệm**, **Hướng dẫn**, **Quy định + XN**. Chỉ rút gọn nhãn chọn; tiêu đề, chi tiết mẫu và dữ liệu gửi không đổi.
 

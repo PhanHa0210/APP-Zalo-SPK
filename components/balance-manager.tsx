@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { post, type ApiError } from "@/components/api";
 import { ClinicHeader } from "@/components/clinic-header";
+import { MoneyAmount } from "@/components/money-amount";
 import { useSession } from "@/components/pin-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,12 +78,12 @@ export function BalanceManager() {
       <form className="space-y-4" onSubmit={save}>
         <h2 className="text-lg font-semibold">Số dư gửi tin</h2>
         <p className="text-sm text-muted-foreground">
-          Nhập số đang có lúc kiểm tra tài khoản ZBS lần cuối. App trừ {formatVnd(MESSAGE_PRICE_VND)} mỗi tin Zalo nhận, đã gồm thuế.
+          Nhập số đang có lúc kiểm tra tài khoản ZBS lần cuối. App trừ <MoneyAmount className="font-semibold">{formatVnd(MESSAGE_PRICE_VND)}</MoneyAmount> mỗi tin Zalo nhận, đã gồm thuế.
           Dưới 10.000₫, lễ tân thấy nhắc báo nạp.
         </p>
         {current !== null ? (
           <p className={`text-sm ${isLowBalance(current) ? "font-medium text-destructive" : "text-muted-foreground"}`}>
-            Đang tính: {formatVnd(current)}
+            Đang tính: <MoneyAmount className="font-semibold" warning={isLowBalance(current)}>{formatVnd(current)}</MoneyAmount>
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">Chưa nhập số tiền.</p>
