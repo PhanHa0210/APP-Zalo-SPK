@@ -89,7 +89,7 @@ function Login({ onSuccess }: { onSuccess: (pin: string) => void }) {
         <h2 className="text-lg font-semibold">Đăng nhập</h2>
         <p className="text-sm text-muted-foreground">Nhập mã 4 số của phòng khám. Đóng app thì nhập lại.</p>
         {error ? (
-          <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+          <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
             {error}
           </p>
         ) : null}

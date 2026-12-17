@@ -17,9 +17,9 @@ export function VietnameseDateInput({ label, value, min, max, placeholder = "Chá
   const text = year && month && day ? [day, month, year].join("/") : placeholder;
 
   return (
-    <span className={cn("relative flex h-10 items-center justify-between gap-2 rounded-xl border border-input bg-white px-3 text-sm focus-within:ring-2 focus-within:ring-ring", className)}>
+    <span className={cn("relative flex h-control-sm items-center justify-between gap-ui-gap rounded-control border border-input bg-card px-3 text-control focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2", className)}>
       <span className={value ? undefined : "text-muted-foreground"} aria-hidden="true">{text}</span>
-      <CalendarDays className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <CalendarDays className="size-icon shrink-0 text-muted-foreground" aria-hidden="true" />
       <input
         type="date"
         aria-label={label}

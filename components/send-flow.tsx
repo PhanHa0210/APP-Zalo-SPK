@@ -14,19 +14,22 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PRIMARY_TAB, PRIMARY_TAB_FRAME } from "@/components/ui/tabs";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
 import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, isRulesLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
 
+const TEMPLATE_CHOICE_CARD =
+  "group h-14 w-full justify-start gap-3 whitespace-nowrap border border-border bg-card px-3 text-left " +
+  "text-base font-semibold shadow-sm hover:border-primary hover:bg-brand-soft active:bg-brand-hover";
 const DESKTOP_QUERY = "(min-width: 64rem)";
 const SEND_NOTIFICATION_MS = 4000;
-const PRIMARY_MENU_BUTTON =
-  "h-11 min-w-28 gap-2 rounded-xl border border-transparent bg-white px-3.5 text-[0.9375rem] font-semibold text-[#51444c] " +
-  "hover:bg-[#fff5f8] focus-visible:ring-[#994165] focus-visible:ring-offset-2 " +
-  "aria-[current=page]:border-[#f16891] aria-[current=page]:bg-[#fdebf2] aria-[current=page]:font-bold " +
-  "aria-[current=page]:text-[#241b21] aria-[current=page]:hover:bg-[#fce2ec]";
+const DETAIL_CHOICE = "min-h-control-md rounded-control border px-3 py-2 text-base font-semibold leading-snug touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+const DETAIL_SELECTED = "border-primary bg-brand-soft text-brand-ink";
+const DETAIL_IDLE = "border-panel-border bg-card text-foreground";
+const HOME_ACTION = "flex w-full items-center gap-3 rounded-control border border-panel-border bg-card p-5 text-left shadow-float touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 
 type Area = "home" | "send" | "lookup" | "daily";
 type Step = "phone" | "customer" | "template" | "details" | "confirm";
@@ -373,7 +376,7 @@ export function SendFlow() {
       {area === "send" && (!desktop || step === "details" || step === "confirm") ? <StepBar step={step} /> : null}
 
       {error ? (
-        <p className="mb-3 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        <p className="mb-3 rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
           {error}
         </p>
       ) : null}
@@ -383,11 +386,11 @@ export function SendFlow() {
           <h2 className="text-lg font-semibold">Chọn việc cần làm</h2>
           <button
             type="button"
-            className="flex w-full items-center gap-3 rounded-xl border border-black bg-white p-5 text-left shadow-sm touch-manipulation"
+            className={HOME_ACTION}
             onClick={openSend}
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-lg font-bold text-primary">Gửi tin</span>
+              <span className="block text-lg font-bold text-brand-ink">Gửi tin</span>
               <span className="mt-1 block text-sm text-muted-foreground">
                 Nhập số khách và gửi mẫu Zalo
               </span>
@@ -396,19 +399,19 @@ export function SendFlow() {
           </button>
           <button
             type="button"
-            className="flex w-full items-center gap-3 rounded-xl border border-black bg-white p-5 text-left shadow-sm touch-manipulation"
+            className={HOME_ACTION}
             onClick={() => setArea("daily")}
           >
-            <span className="min-w-0 flex-1 text-lg font-bold text-primary">Xem các tin trong ngày</span>
+            <span className="min-w-0 flex-1 text-lg font-bold text-brand-ink">Xem các tin trong ngày</span>
             <ChevronRight className="size-5 shrink-0" />
           </button>
           <button
             type="button"
-            className="flex w-full items-center gap-3 rounded-xl border border-black bg-white p-5 text-left shadow-sm touch-manipulation"
+            className={HOME_ACTION}
             onClick={() => setArea("lookup")}
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-lg font-bold text-primary">Tra cứu</span>
+              <span className="block text-lg font-bold text-brand-ink">Tra cứu</span>
               <span className="mt-1 block text-sm text-muted-foreground">
                 Xem tin đã gửi và tin đã tới máy chưa
               </span>
@@ -451,8 +454,8 @@ export function SendFlow() {
           ) : null}
           {loading ? (
             <div className="lookup-status space-y-2" role="status" aria-live="polite">
-              <div className="h-1 overflow-hidden rounded-full bg-primary/15">
-                <div className="lookup-bar h-full w-1/3 rounded-full bg-primary/70" />
+              <div className="h-1 overflow-hidden rounded-full bg-brand-soft">
+                <div className="lookup-bar h-full w-1/3 rounded-full bg-primary" />
               </div>
               <p className="text-sm text-muted-foreground">Đang lấy tên từ hồ sơ phòng khám...</p>
             </div>
@@ -504,7 +507,7 @@ export function SendFlow() {
             note={existed ? "Hồ sơ đã có." : "Đã lưu hồ sơ và cấp mã KH."}
             onUpdated={setCustomer}
           />
-          <Button type="button" variant="ghost" size="sm" className="w-full border border-border bg-card" onClick={() => openReminders(customer)}>
+          <Button type="button" variant="outline" size="sm" className="w-full border-border" onClick={() => openReminders(customer)}>
             <CalendarDays className="size-4" aria-hidden="true" /> Nhắc tái khám
           </Button>
           <section aria-labelledby="send-template-heading" className="space-y-2.5">
@@ -517,8 +520,8 @@ export function SendFlow() {
                 const combined = isRulesLabTemplate(item.id);
                 const Icon = combined ? ListChecks : isLabTemplate(item.id) ? FlaskConical :
                   item.id === GUIDANCE_TEMPLATE_ID ? BookOpen : ClipboardCheck;
-                const description = locked ? "Tạm khóa" :
-                  isGuidanceSendLocked(item.id) ? "Đang chờ duyệt" : item.purpose;
+                const label = combined ? "Quy định + XN" : isLabTemplate(item.id) ? "Xét nghiệm" :
+                  item.id === GUIDANCE_TEMPLATE_ID ? "Hướng dẫn" : "Quy định";
 
                 return (
                   <li key={item.id}>
@@ -526,7 +529,7 @@ export function SendFlow() {
                       type="button"
                       variant="ghost"
                       disabled={locked}
-                      className="group h-auto min-h-[4.5rem] w-full justify-start gap-3 whitespace-normal border border-border bg-card px-3 py-3 text-left font-normal shadow-sm hover:border-primary/50 hover:bg-primary/5 active:bg-primary/10"
+                      className={TEMPLATE_CHOICE_CARD}
                       onClick={() => {
                         setTemplateId(item.id);
                         clearGuidance();
@@ -537,16 +540,13 @@ export function SendFlow() {
                         setStep("details");
                       }}
                     >
-                      <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${
-                        combined ? "bg-primary/10 text-primary" : "bg-secondary text-secondary-foreground"
+                      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${
+                        combined ? "bg-brand-soft text-brand-ink" : "bg-secondary text-secondary-foreground"
                       }`}>
                         <Icon className="size-5" aria-hidden="true" />
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-base font-semibold leading-snug">{item.title}</span>
-                        <span className="mt-0.5 block text-sm leading-snug text-secondary-foreground">{description}</span>
-                      </span>
-                      {locked ? null : <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />}
+                      <span className="min-w-0 flex-1">{label}</span>
+                      {locked ? null : <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-brand-ink" aria-hidden="true" />}
                     </Button>
                   </li>
                 );
@@ -586,8 +586,8 @@ export function SendFlow() {
                       key={topic}
                       type="button"
                       aria-pressed={checked}
-                      className={`min-h-12 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
-                        checked ? "border-primary bg-primary text-white" : "border-black bg-white"
+                      className={`${DETAIL_CHOICE} ${
+                        checked ? DETAIL_SELECTED : DETAIL_IDLE
                       }`}
                       onClick={() => {
                         setGuidanceTopic(topic);
@@ -600,13 +600,13 @@ export function SendFlow() {
                   );
                 })}
               </div>
-              <hr className="border-dashed border-black/35" />
+              <hr className="border-dashed border-control-outline" />
               <button
                 type="button"
                 aria-expanded={customGuidanceOpen}
                 aria-controls="custom-guidance-content"
-                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
-                  usingCustomGuidance ? "border-primary bg-primary text-white" : "border-black bg-white"
+                className={`${DETAIL_CHOICE} flex w-full items-center justify-center gap-ui-gap ${
+                  usingCustomGuidance ? DETAIL_SELECTED : DETAIL_IDLE
                 }`}
                 onClick={() => setCustomGuidanceOpen((open) => !open)}
               >
@@ -632,7 +632,7 @@ export function SendFlow() {
                 </div>
               ) : null}
               {pendingGuidanceMessage ? (
-                <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+                <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
                   {pendingGuidanceMessage}
                 </p>
               ) : null}
@@ -649,8 +649,8 @@ export function SendFlow() {
                       key={item.key}
                       type="button"
                       aria-pressed={checked}
-                      className={`min-h-12 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
-                        checked ? "border-primary bg-primary text-white" : "border-black bg-white"
+                      className={`${DETAIL_CHOICE} ${
+                        checked ? DETAIL_SELECTED : DETAIL_IDLE
                       }`}
                       onClick={() => {
                         setPlainLab(false);
@@ -679,15 +679,15 @@ export function SendFlow() {
                 <p className="text-sm text-muted-foreground">Tích một hoặc nhiều loại. Mỗi loại một dòng trong tin.</p>
               )}
               {!combined ? (
-                <div className={`space-y-2 rounded-2xl border-2 px-3 py-3 ${plainLab ? "border-primary bg-primary/15" : "border-primary bg-[#fff1f5]"}`}>
+                <div className={`space-y-2 rounded-2xl border-2 px-3 py-3 ${plainLab ? "border-primary bg-brand-hover" : "border-brand-border bg-brand-soft"}`}>
                   <p className="text-center text-sm font-semibold leading-5 text-foreground">
                     Không kèm tên từng xét nghiệm.
                   </p>
                   <button
                     type="button"
                     aria-pressed={plainLab}
-                    className={`flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-primary px-3 py-2 text-base font-bold leading-snug touch-manipulation ${
-                      plainLab ? "bg-primary text-white" : "bg-white text-primary"
+                    className={`${DETAIL_CHOICE} flex w-full items-center justify-center border-2 border-primary font-bold ${
+                      plainLab ? "bg-brand-hover text-brand-ink" : "bg-card text-brand-ink"
                     }`}
                     onClick={() => {
                       setLabKeys([]);
@@ -699,12 +699,12 @@ export function SendFlow() {
                   </button>
                 </div>
               ) : null}
-              <hr className="border-dashed border-black/35" />
+              <hr className="border-dashed border-control-outline" />
               <button
                 type="button"
                 aria-expanded={customOpen}
-                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-base font-semibold leading-snug touch-manipulation ${
-                  usingCustom ? "border-primary bg-primary text-white" : "border-black bg-white"
+                className={`${DETAIL_CHOICE} flex w-full items-center justify-center gap-ui-gap ${
+                  usingCustom ? DETAIL_SELECTED : DETAIL_IDLE
                 }`}
                 onClick={() => setCustomOpen((open) => !open)}
               >
@@ -740,13 +740,13 @@ export function SendFlow() {
                 </div>
               ) : null}
               {pendingLabMessage ? (
-                <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+                <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
                   {pendingLabMessage}
                 </p>
               ) : null}
             </fieldset>
           ) : null}
-          <hr className="border-dashed border-black/35" />
+          <hr className="border-dashed border-control-outline" />
           <Button className="w-full">Xem trước tin</Button>
         </form>
       ) : null}
@@ -765,17 +765,17 @@ export function SendFlow() {
             <MessagePreview template={template} values={previewValues} />
           </div>
           {pendingGuidanceMessage ? (
-            <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+            <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
               {pendingGuidanceMessage}
             </p>
           ) : null}
           {pendingLabMessage ? (
-            <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+            <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
               {pendingLabMessage}
             </p>
           ) : null}
           {canAffordMessage(balance) ? null : (
-            <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+            <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
               Số dư không đủ một tin. Báo nạp tiền.
             </p>
           )}
@@ -800,7 +800,7 @@ export function SendFlow() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="no-zalo-title"
-            className="w-full max-w-[430px] rounded-2xl border border-black bg-white p-5 shadow-lg"
+            className="w-full max-w-[430px] rounded-2xl border border-control-outline bg-card p-5 shadow-lg"
             onClick={(event) => event.stopPropagation()}
           >
             <h2 id="no-zalo-title" className="text-lg font-semibold">Số này không có Zalo</h2>
@@ -823,13 +823,13 @@ export function SendFlow() {
       <div className="px-4 pb-4 pt-[max(0.8rem,env(safe-area-inset-top))] lg:col-span-full lg:row-start-1">
         <ClinicHeader compact />
         <nav className="flex justify-center" aria-label="Chọn tác vụ">
-          <div className="inline-flex max-w-full gap-1.5 rounded-2xl border border-[#f0dce5] bg-white p-1.5 shadow-[0_3px_12px_rgb(87_31_57/0.08)]">
+          <div className={PRIMARY_TAB_FRAME}>
             <Button type="button" variant="ghost" size="sm" aria-current={!reminders ? "page" : undefined}
-              className={PRIMARY_MENU_BUTTON}
-              onClick={() => setMode("send")}><Send className="size-[1rem]" aria-hidden="true" /> Gửi tin</Button>
+              className={PRIMARY_TAB}
+              onClick={() => setMode("send")}><Send className="size-icon" aria-hidden="true" /> Gửi tin</Button>
             <Button type="button" variant="ghost" size="sm" aria-current={reminders ? "page" : undefined}
-              className={PRIMARY_MENU_BUTTON}
-              onClick={() => openReminders()}><CalendarDays className="size-[1rem]" aria-hidden="true" /> Nhắc lịch</Button>
+              className={PRIMARY_TAB}
+              onClick={() => openReminders()}><CalendarDays className="size-icon" aria-hidden="true" /> Nhắc lịch</Button>
           </div>
         </nav>
       </div>
@@ -854,14 +854,14 @@ export function SendFlow() {
         {sendNotification ? (
           <div
             key={sendNotification.msgId}
-            className="send-notification flex w-full max-w-sm items-center gap-3 rounded-2xl border border-t-4 border-emerald-300 border-t-emerald-600 bg-white px-4 py-3.5 shadow-[0_16px_40px_rgba(6,78,59,0.28)] sm:px-5"
+            className="send-notification flex w-full max-w-sm items-center gap-3 rounded-2xl border border-t-4 border-success-border border-t-success-solid bg-white px-4 py-3.5 shadow-panel sm:px-5"
             style={{ animationDuration: `${SEND_NOTIFICATION_MS}ms` }}
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-700 text-white">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-success-solid text-white">
               <Check className="size-5" strokeWidth={3} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-base font-bold leading-tight text-emerald-950 sm:text-lg">Đã gửi tin nhắn</p>
+              <p className="text-base font-bold leading-tight text-success-ink sm:text-lg">Đã gửi tin nhắn</p>
               <p className="mt-0.5 wrap-anywhere text-sm text-secondary-foreground">
                 {sendNotification.customer.name} · {readablePhone(sendNotification.customer.phone)}
               </p>
@@ -887,8 +887,8 @@ function BalanceBar({ balance, desktop = false }: { balance: number | null | und
     >
       <div
         role={low ? "alert" : "status"}
-        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:max-w-60 lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:pb-3 lg:shadow-[0_12px_32px_rgba(24,24,27,0.12)] ${
-          alert ? "border-destructive/15 bg-[#fff6f7] lg:border-destructive/25" : "border-white bg-white/95 lg:border-black/10"
+        className={`w-full max-w-[430px] border-t px-4 pt-3 shadow-[0_-10px_30px_rgba(24,24,27,0.06)] backdrop-blur pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:max-w-60 lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:pb-3 lg:shadow-panel ${
+          alert ? "border-destructive/15 bg-danger-surface lg:border-destructive/25" : "border-white bg-white/95 lg:border-panel-border"
         }`}
       >
         <div className="flex items-center justify-between gap-4 lg:hidden">
@@ -896,13 +896,13 @@ function BalanceBar({ balance, desktop = false }: { balance: number | null | und
             <p className={`text-xs font-medium ${alert ? "text-destructive" : "text-muted-foreground"}`}>{title}</p>
             <p className={`mt-0.5 text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{note}</p>
           </div>
-          <p className={`shrink-0 text-3xl font-bold leading-none tabular-nums ${alert ? "text-destructive" : "text-primary"}`}>
+          <p className={`shrink-0 text-3xl font-bold leading-none tabular-nums ${alert ? "text-destructive" : "text-brand-ink"}`}>
             {formatVnd(balance)}
           </p>
         </div>
         <div className="hidden lg:block">
           <p className={`text-xs font-medium ${alert ? "text-destructive" : "text-muted-foreground"}`}>{title}</p>
-          <p className={`mt-1 wrap-anywhere text-xl font-bold leading-none tabular-nums xl:text-2xl ${alert ? "text-destructive" : "text-primary"}`}>
+          <p className={`mt-1 wrap-anywhere text-xl font-bold leading-none tabular-nums xl:text-2xl ${alert ? "text-destructive" : "text-brand-ink"}`}>
             {formatVnd(balance)}
           </p>
           <p className={`mt-1.5 text-sm ${alert ? "text-destructive" : "text-muted-foreground"}`}>{note}</p>
@@ -928,10 +928,10 @@ function StepBar({ step }: { step: Step }) {
         const done = index < current;
         return (
           <li key={item.id} className="space-y-1">
-            <div className={`h-1.5 rounded-full ${now || done ? "bg-primary" : "bg-zinc-200"}`} />
+            <div className={`h-1.5 rounded-full ${now || done ? "bg-primary" : "bg-border"}`} />
             <p
               className={`text-center text-xs font-semibold ${
-                now ? "text-primary" : done ? "text-foreground" : "text-muted-foreground"
+                now ? "text-brand-ink" : done ? "text-foreground" : "text-muted-foreground"
               }`}
             >
               {index + 1}. {item.label}
@@ -949,7 +949,7 @@ function Back({ label, to, onBack }: { label?: string; to: string; onBack: () =>
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex h-11 items-center gap-1 rounded-full border border-black bg-white px-4 text-sm font-semibold touch-manipulation"
+        className="inline-flex h-11 items-center gap-1 rounded-full border border-control-outline bg-card px-4 text-sm font-semibold touch-manipulation"
       >
         <ChevronLeft className="size-5" />
         {to}
@@ -1120,7 +1120,7 @@ function MessageLookup({ desktop = false, onBack, onCustomerUpdated }: {
 
   return (
     <>
-      <Card className="space-y-3 border-black/10 p-3 xl:p-4">
+      <Card className="space-y-3 border-panel-border p-3 xl:p-4">
         <h2 className="text-sm font-semibold">Tra cứu tin đã gửi</h2>
         {form}
       </Card>
@@ -1174,7 +1174,7 @@ function HistoryList({
         </h3>
         <Button
           type="button"
-          className="h-11 rounded-full border border-black bg-white px-4 text-sm text-foreground"
+          className="h-11 rounded-full border border-control-outline bg-card px-4 text-sm text-foreground"
           variant="secondary"
           onClick={onRefresh}
           disabled={loading}

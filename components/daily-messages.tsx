@@ -129,7 +129,7 @@ export function DailyMessageList({ sendRevision, mobile = false }: { sendRevisio
                   <tr key={message.id} className={MESSAGE_LIST.row}>
                     <td className="px-2 py-2.5 xl:px-4">
                       <span className="whitespace-nowrap font-medium tabular-nums">{displayPhone(message.phone)}</span>
-                      <time dateTime={message.sentAt} className="mt-0.5 block text-[11px] text-muted-foreground tabular-nums">
+                      <time dateTime={message.sentAt} className="mt-0.5 block text-meta text-muted-foreground tabular-nums">
                         {timeFormat.format(new Date(message.sentAt))}
                       </time>
                     </td>

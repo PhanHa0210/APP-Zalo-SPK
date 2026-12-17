@@ -2,6 +2,8 @@
 
 Ứng dụng cho lễ tân gửi tin ZBS đã tạo trên OA **Phòng khám sản phụ khoa Màu Hồng**. Giao diện một cột cho điện thoại. Mỗi tin qua số điện thoại tính **330₫**, đã gồm thuế.
 
+Tài liệu phát triển giao diện: [Quy tắc trong repo](AGENTS.md) và [bảng tra token/thành phần](docs/ui-design-system.md).
+
 ## Luồng lễ tân
 
 Nhập PIN 4 số khi mở app. Trên desktop, app mở thẳng ô nhập SĐT và đặt ô **Tra cứu** dưới ví. Trên điện thoại, trang chủ có **Gửi tin**, **Xem các tin trong ngày** và **Tra cứu**. Khi đóng tab, nhập lại PIN ở lần mở tiếp theo.

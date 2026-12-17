@@ -10,6 +10,7 @@ import { useSession } from "@/components/pin-gate";
 import { MESSAGE_LIST, MessageListCard, MessageStatusBadge } from "@/components/message-list";
 import { MESSAGE_STATUS } from "@/components/message-status";
 import { Button } from "@/components/ui/button";
+import { SECONDARY_TAB, SECONDARY_TAB_GROUP } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { VietnameseDateInput } from "@/components/ui/vietnamese-date-input";
@@ -70,7 +71,7 @@ function statusInfo(status: Status) {
     case "failed": return MESSAGE_STATUS.failed;
     case "unknown": return { label: "Chưa rõ đã gửi", chip: MESSAGE_STATUS.unknown.chip };
     case "canceled": return { label: "Đã hủy", chip: MESSAGE_STATUS.unknown.chip };
-    default: return { label: "Chờ gửi", chip: "bg-sky-50 text-sky-900" };
+    default: return { label: "Chờ gửi", chip: "bg-info-surface text-info-ink" };
   }
 }
 
@@ -383,13 +384,11 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     if (item.status !== "pending") return <span className="text-xs text-muted-foreground">Đã đến giờ gửi</span>;
     return (
       <div className="inline-flex flex-wrap gap-1.5">
-        <Button type="button" size="sm" variant="ghost" disabled={!canEdit(item)} aria-label={"Sửa lịch nhắc " + item.customerName}
-          className="h-9 border border-border px-2.5" onClick={() => startEdit(item)}><Pencil className="size-4" aria-hidden="true" /> Sửa</Button>
-        <Button type="button" size="sm" variant="ghost" aria-label={"Hủy nhắc " + item.customerName}
-          className="h-9 border border-rose-200 bg-rose-50 px-2.5 text-destructive hover:bg-rose-100"
+        <Button type="button" size="xs" variant="outline" disabled={!canEdit(item)} aria-label={"Sửa lịch nhắc " + item.customerName} onClick={() => startEdit(item)}><Pencil className="size-4" aria-hidden="true" /> Sửa</Button>
+        <Button type="button" size="xs" variant="destructive" aria-label={"Hủy nhắc " + item.customerName}
           onClick={() => { setCancelError(""); setCancelItem(item); }}><Trash2 className="size-4" aria-hidden="true" /> Hủy nhắc</Button>
-        {item.visitDate > vietnamToday ? <Button type="button" size="sm" disabled={busy}
-          aria-label={"Gửi ngay cho " + item.customerName} className="h-9 whitespace-nowrap px-2.5"
+        {item.visitDate > vietnamToday ? <Button type="button" size="xs" disabled={busy}
+          aria-label={"Gửi ngay cho " + item.customerName}
           onClick={() => { setInfo(""); setSendNotice(null); setSendItem(item); }}>Gửi ngay</Button> : null}
       </div>
     );
@@ -403,20 +402,16 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       </div>
       <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-2" aria-label="Thanh công cụ nhắc lịch" role="group">
         <div role="group" aria-label="Lọc lịch nhắc"
-          className="inline-flex min-w-[13.5rem] max-w-full gap-4 border-b border-[#e9dce3] sm:gap-5">
+          className={SECONDARY_TAB_GROUP}>
           {([["today", isToday ? "Đã gửi hôm nay" : "Đã gửi"], ["pending", "Chờ gửi"]] as const).map(([value, label]) => (
             <Button key={value} type="button" variant="ghost" size="sm" aria-pressed={view === value}
-              className="-mb-px h-11 rounded-none border-b-[3px] border-transparent bg-transparent px-2 pt-0.5
-                font-semibold text-[#5a4a54] hover:bg-transparent hover:text-[#241b21] focus-visible:ring-[#994165]
-                focus-visible:ring-offset-2 aria-pressed:border-[#f16891] aria-pressed:font-bold aria-pressed:text-[#241b21]"
+              className={SECONDARY_TAB}
               onClick={() => { setView(value); setInfo(""); setSendNotice(null); }}>{label}</Button>
           ))}
         </div>
-        <Button type="button" variant="ghost" size="sm"
-          className="ml-auto h-10 shrink-0 gap-1.5 rounded-full border border-[#f16891] bg-[#f16891] px-2 sm:px-3
-            text-[0.9375rem] font-bold text-white [text-shadow:0_1px_1px_#742443] hover:bg-[#f16891] hover:shadow-sm
-            focus-visible:ring-[#994165] focus-visible:ring-offset-2"
-          onClick={() => startEdit()}><Plus className="size-4 stroke-[2.5] [filter:drop-shadow(0_1px_1px_#742443)]" aria-hidden="true" /> Tạo lịch nhắc</Button>
+        <Button type="button" variant="brandWhite" size="sm"
+          className="ml-auto shrink-0 gap-1.5 rounded-full px-2 text-control-emphasis font-bold sm:px-3"
+          onClick={() => startEdit()}><Plus className="size-4 stroke-[2.5]" aria-hidden="true" /> Tạo lịch nhắc</Button>
       </div>
       {view === "pending" ? (
         <div className="space-y-2">
@@ -424,14 +419,14 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
             <div className="relative w-full sm:max-w-[365px]">
               <Search className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" aria-hidden="true" />
               <Input ref={search} type="search" aria-label="Tìm lịch chờ gửi" placeholder="Tên, số điện thoại hoặc mã khách"
-                maxLength={60} className="h-10 bg-white pl-9 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} />
+                maxLength={60} className="h-10 bg-card pl-9 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
             <label className="space-y-1">
               <span className="block text-xs font-semibold text-secondary-foreground">Lọc theo ngày gửi</span>
               <VietnameseDateInput label="Ngày gửi dự kiến" className="w-44" min="2000-01-01" max="2099-12-31"
                 placeholder="Tất cả ngày" value={pendingDate} onChange={setPendingDate} />
             </label>
-            {pendingDate ? <Button type="button" size="sm" variant="secondary" className="border border-border bg-white"
+            {pendingDate ? <Button type="button" size="sm" variant="secondary" className="border border-border bg-card"
               onClick={() => setPendingDate("")}>Tất cả ngày</Button> : null}
           </div>
         </div>
@@ -445,15 +440,15 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                   if (next && next <= vietnamToday) setHistoryDate(next === vietnamToday ? null : next);
                 }} />
             </label>
-            <Button type="button" size="sm" variant="secondary" className="border border-border bg-white"
+            <Button type="button" size="sm" variant="secondary" className="border border-border bg-card"
               disabled={isToday} onClick={() => setHistoryDate(null)}>Hôm nay</Button>
           </div>
         </div>
       )}
-      {info ? <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{info}</p> : null}
+      {info ? <p role="status" className="rounded-xl bg-success-surface px-3 py-2 text-sm text-success-ink">{info}</p> : null}
       {sendNotice ? <p role={sendNotice.state === "accepted" ? "status" : "alert"}
-        className={"rounded-xl px-3 py-2 text-sm " + (sendNotice.state === "accepted" ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-950")}>{sendNotice.message}</p> : null}
-      {showMorningWarning ? <div role="status" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        className={"rounded-xl px-3 py-2 text-sm " + (sendNotice.state === "accepted" ? "bg-success-surface text-success-ink" : "bg-warning-surface text-warning-ink")}>{sendNotice.message}</p> : null}
+      {showMorningWarning ? <div role="status" className="space-y-1 rounded-xl border border-warning-ink/20 bg-warning-surface px-3 py-2 text-sm text-warning-ink">
         {morning.legacyPending ? <p>{morning.legacyPending} lịch 20:00 cũ còn chờ; không tự đổi giờ hoặc gửi.</p> : null}
         {morning.pastPending ? <p>{morning.pastPending} lịch trước khung sáng nay còn chờ, gồm cả lịch cũ nếu có. Không gửi bù.</p> : null}
         {morning.afterWindow && morning.dueRemaining ? <p>Đã qua khung sáng. {morning.dueRemaining} tin chưa được gửi; cần rà soát.</p> : null}
@@ -521,7 +516,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         {view === "pending" ? "Danh sách giới hạn. Tìm theo tên, số điện thoại hoặc mã khách để lọc." : "Đang hiển thị các tin gửi gần nhất hôm nay."}
       </p> : null}
       {view === "today" && isToday && exceptions.length ? (
-        <details className="overflow-hidden rounded-xl border border-black/10 bg-card text-sm shadow-sm">
+        <details className="overflow-hidden rounded-xl border border-border bg-card text-sm shadow-sm">
           <summary className="cursor-pointer px-3 py-3 font-semibold">Tin cần kiểm tra ({exceptions.length})</summary>
           <ul className={MESSAGE_LIST.body + " border-t"}>
             {exceptions.map((item) => <li key={item.id} className={MESSAGE_LIST.entry}>
@@ -540,16 +535,16 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         pin={pin} onLogout={logout} onClose={() => setSendItem(null)}
         onOutcome={(result) => { setSendItem(null); setSendNotice(result); setRefresh((v) => v + 1); }} /> : null}
       <dialog ref={cancelDialog} aria-labelledby="cancel-reminder-title" aria-describedby="cancel-reminder-detail"
-        className="m-auto w-[min(27rem,calc(100%_-_2rem))] rounded-2xl border border-border bg-white p-5 shadow-2xl backdrop:bg-black/30"
+        className="m-auto w-[min(27rem,calc(100%_-_2rem))] rounded-2xl border border-border bg-card p-5 shadow-2xl backdrop:bg-black/30"
         onClose={() => setCancelItem(null)} onCancel={(event) => { if (busy) event.preventDefault(); }}>
         <h2 id="cancel-reminder-title" className="text-lg font-bold">Hủy lịch nhắc?</h2>
         <p id="cancel-reminder-detail" className="mt-2 text-sm leading-6 text-secondary-foreground">
           Tin nhắc của <strong>{cancelItem?.customerName}</strong> cho ngày <strong>{dateText(cancelItem?.visitDate ?? "")}</strong> sẽ không được gửi. Không xóa hồ sơ khách hay đổi lịch hẹn thực tế.
         </p>
-        {cancelError ? <p role="alert" className="mt-2 text-sm text-destructive">{cancelError}</p> : null}
+        {cancelError ? <p role="alert" className="mt-2 text-sm text-danger-ink">{cancelError}</p> : null}
         <div className="mt-4 flex justify-end gap-2">
           <Button type="button" size="sm" variant="secondary" autoFocus disabled={busy} onClick={() => cancelDialog.current?.close()}>Giữ lịch</Button>
-          <Button type="button" size="sm" className="bg-destructive hover:bg-destructive/90" disabled={busy} onClick={confirmCancel}>{busy ? "Đang hủy…" : "Hủy lịch nhắc"}</Button>
+          <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={confirmCancel}>{busy ? "Đang hủy…" : "Hủy lịch nhắc"}</Button>
         </div>
       </dialog>
     </main>
@@ -558,20 +553,20 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   return (
     <main className="mx-auto max-w-[550px] space-y-3 px-4 pb-8" aria-labelledby="reminder-compose-heading">
       <div className="flex items-center justify-between gap-2">
-        <Button type="button" size="sm" variant="ghost" disabled={busy} className="border border-border bg-white"
+        <Button type="button" size="sm" variant="ghost" disabled={busy} className="border border-border bg-card"
           onClick={() => go(screen === "preview" ? "form" : "list")}>
           <ChevronLeft className="size-4" aria-hidden="true" /> {screen === "preview" ? "Sửa nội dung" : "Nhắc lịch"}
         </Button>
         <h1 id="reminder-compose-heading" className="text-lg font-bold">{screen === "preview" ? "Xem trước tin" : editing ? "Sửa lịch nhắc" : "Tạo lịch nhắc"}</h1>
       </div>
-      {formError ? <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-900">{formError}</p> : null}
+      {formError ? <p role="alert" className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink">{formError}</p> : null}
       {screen === "form" ? (
         <>
           <section aria-label="Khách hàng" className="space-y-2">
             {customer ? (
               <>
                 <CustomerCard customer={customer} note="Hồ sơ đã có." sticky={false} />
-                {!editing ? <button type="button" className="text-xs font-semibold text-[#8c2c50] underline"
+                {!editing ? <button type="button" className="text-xs font-semibold text-brand-ink underline"
                   onClick={changeCustomer}>Đổi khách</button> : null}
               </>
             ) : !editing ? (
@@ -597,7 +592,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                 <div className="flex flex-wrap gap-1.5">
                   {([["3", "3 ngày"], ["5", "5 ngày"], ["7", "7 ngày"], ["custom", "Nhập số ngày"]] as const).map(([value, label]) =>
                     <Button key={value} type="button" size="sm" variant="ghost" aria-pressed={activeChoice === value}
-                      className="h-8 border border-border bg-white px-2.5 aria-pressed:border-pink-200 aria-pressed:bg-pink-50 aria-pressed:text-[#8c2c50]"
+                      className="h-8 border border-border bg-card px-2.5 aria-pressed:border-brand-border aria-pressed:bg-brand-soft aria-pressed:text-brand-ink"
                       onClick={() => selectDays(value)}>{label}</Button>
                   )}
                 </div>
@@ -608,15 +603,15 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                 <div className="space-y-1 bg-secondary/50 px-2.5 py-2">
                   <dt className="text-xs font-medium text-muted-foreground">Ngày tái khám</dt><dd className="font-semibold">{timing?.ok ? formatReminderNoticeDate(visitDate) : visitDate ? dateText(visitDate) : "Chưa chọn"}</dd>
                 </div>
-                <div className="space-y-1 border-l border-border bg-pink-50 px-2.5 py-2">
-                  <dt className="flex flex-wrap justify-between gap-x-1 text-xs font-medium text-[#8c2c50]">
+                <div className="space-y-1 border-l border-border bg-brand-soft px-2.5 py-2">
+                  <dt className="flex flex-wrap justify-between gap-x-1 text-xs font-medium text-brand-ink">
                     <span>Zalo dự kiến gửi</span>{timing?.ok && !unchanged ? <span>Trước {timing.leadDays} ngày</span> : null}
                   </dt>
-                  <dd className="font-semibold text-[#8c2c50]">{unchanged && editing ? sendText(editing.sendAt) : timing?.ok ? sendText(timing.sendAt) : "—"}</dd>
+                  <dd className="font-semibold text-brand-ink">{unchanged && editing ? sendText(editing.sendAt) : timing?.ok ? sendText(timing.sendAt) : "—"}</dd>
                 </div>
               </dl>
-              {!unchanged && timing && !timing.ok ? <p role="status" className="text-xs font-medium text-destructive">{timing.message}</p> : null}
-              {choice === "custom" && custom && !visitDate ? <p role="status" className="text-xs text-destructive">Nhập số ngày từ 1 đến 365.</p> : null}
+              {!unchanged && timing && !timing.ok ? <p role="status" className="text-xs font-medium text-danger-ink">{timing.message}</p> : null}
+              {choice === "custom" && custom && !visitDate ? <p role="status" className="text-xs text-danger-ink">Nhập số ngày từ 1 đến 365.</p> : null}
               {unchanged ? <p className="text-xs text-muted-foreground">Đổi số ngày nếu cần cập nhật lịch nhắc.</p> : null}
             </Card>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
@@ -627,7 +622,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         </>
       ) : customer ? (
         <>
-          <div className="mx-auto flex w-full max-w-[340px] flex-wrap items-center justify-between gap-1.5 rounded-xl border border-pink-200 bg-pink-50 px-3 py-2 text-sm text-[#8c2c50]">
+          <div className="mx-auto flex w-full max-w-[340px] flex-wrap items-center justify-between gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-3 py-2 text-sm text-brand-ink">
             <span className="inline-flex items-center gap-1"><Clock3 className="size-4" aria-hidden="true" /> Zalo dự kiến gửi</span><strong>{sendText(previewSendAt)}</strong>
           </div>
           <ReminderMessagePreview className="mx-auto" customerName={customer.name} customerCode={customer.customerCode}

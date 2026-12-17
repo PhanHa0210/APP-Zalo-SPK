@@ -127,16 +127,16 @@ export function TokenManager() {
         </CardContent>
       </Card>
       {error ? (
-        <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+        <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
           {error}
         </p>
       ) : null}
-      {note ? <p className="text-sm text-primary">{note}</p> : null}
+      {note ? <p className="text-sm text-brand-ink">{note}</p> : null}
       <Button className="w-full" type="button" disabled={refreshing} onClick={refreshNow}>
         {refreshing ? "Đang làm mới..." : "Làm mới ngay"}
       </Button>
       <Button
-        className="w-full border border-black bg-white text-foreground"
+        className="w-full border border-control-outline bg-card text-foreground"
         variant="secondary"
         type="button"
         onClick={() => setOpenPaste((value) => !value)}

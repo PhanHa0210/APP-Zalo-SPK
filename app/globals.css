@@ -1,39 +1,113 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f4f5;
+  /* One source for the Màu Hồng brand; derive tints and ink instead of adding pink hex values. */
+  --brand: #F16891;
   --foreground: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --primary: #d4537e;
-  --primary-foreground: #ffffff;
+  --background: #f6f8fb;
+  --sky-wash: #d7eef8;
+  --card: #fff;
   --secondary: #f4f4f5;
   --secondary-foreground: #3f3f46;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted: var(--secondary);
+  --muted-foreground: #65656e;
   --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #d4537e;
+  --panel-border: color-mix(in srgb, var(--foreground) 14%, var(--card));
+  --control-outline: color-mix(in srgb, var(--foreground) 42%, var(--card));
+  --input: var(--panel-border);
+  --brand-ink: color-mix(in srgb, var(--brand) 31%, var(--foreground));
+  --ring: color-mix(in srgb, var(--brand) 54%, var(--foreground));
+  --brand-soft: color-mix(in srgb, var(--brand) 13%, var(--card));
+  --brand-hover: color-mix(in srgb, var(--brand) 20%, var(--card));
+  --brand-border: color-mix(in srgb, var(--brand) 28%, var(--border));
+  --on-brand: #241820;
+  --on-brand-white: var(--card);
+
+  /* Message states are semantic colors, not additional versions of brand pink. */
+  --success-surface: #ecfdf5;
+  --success-ink: #065f46;
+  --success-solid: #047857;
+  --success-border: #a7f3d0;
+  --warning-surface: #fffbeb;
+  --warning-ink: #451a03;
+  --warning-border: #fde68a;
+  --danger-surface: #fff1f2;
+  --danger-ink: #9f1239;
+  --danger-border: #fecdd3;
   --destructive: #b4233c;
-  --radius: 1rem;
+  --info-surface: #f0f9ff;
+  --info-ink: #0c4a6e;
+  --status-neutral-surface: #f4f4f5;
+  --status-neutral-ink: #3f3f46;
+  --provider-link: #0068ff;
+
+  /* Shared density scale for controls, panels, and inline metadata. */
+  --ui-control-xs: 2.25rem;
+  --ui-control-sm: 2.5rem;
+  --ui-control-md: 3rem;
+  --ui-tab-height: 2.75rem;
+  --ui-icon-size: 1rem;
+  --ui-gap: 0.5rem;
+  --ui-radius-control: 0.75rem;
+  --ui-radius-panel: 1rem;
+  --ui-text-control: 0.875rem;
+  --ui-text-control-emphasis: 0.9375rem;
+  --ui-text-meta: 0.6875rem;
+  --ui-shadow-panel: 0 12px 32px rgb(24 24 27 / 0.08);
+  --ui-shadow-float: 0 3px 12px rgb(24 24 27 / 0.08);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
+  --color-card-foreground: var(--foreground);
+  --color-primary: var(--brand);
+  --color-primary-foreground: var(--on-brand);
+  --color-on-brand-white: var(--on-brand-white);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-border: var(--brand-border);
+  --color-brand-ink: var(--brand-ink);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-panel-border: var(--panel-border);
+  --color-control-outline: var(--control-outline);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
-  --radius-lg: var(--radius);
+  --color-success-surface: var(--success-surface);
+  --color-success-ink: var(--success-ink);
+  --color-success-solid: var(--success-solid);
+  --color-success-border: var(--success-border);
+  --color-warning-surface: var(--warning-surface);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-border: var(--warning-border);
+  --color-danger-surface: var(--danger-surface);
+  --color-danger-ink: var(--danger-ink);
+  --color-danger-border: var(--danger-border);
+  --color-info-surface: var(--info-surface);
+  --color-info-ink: var(--info-ink);
+  --color-status-neutral-surface: var(--status-neutral-surface);
+  --color-status-neutral-ink: var(--status-neutral-ink);
+  --color-provider-link: var(--provider-link);
+  --spacing-control-xs: var(--ui-control-xs);
+  --spacing-control-sm: var(--ui-control-sm);
+  --spacing-control-md: var(--ui-control-md);
+  --spacing-tab: var(--ui-tab-height);
+  --spacing-icon: var(--ui-icon-size);
+  --spacing-ui-gap: var(--ui-gap);
+  --radius-control: var(--ui-radius-control);
+  --radius-panel: var(--ui-radius-panel);
+  --radius-lg: var(--ui-radius-panel);
+  --text-control: var(--ui-text-control);
+  --text-control-emphasis: var(--ui-text-control-emphasis);
+  --text-meta: var(--ui-text-meta);
+  --shadow-panel: var(--ui-shadow-panel);
+  --shadow-float: var(--ui-shadow-float);
   --font-sans: var(--font-be-vietnam);
 }
 
@@ -108,9 +182,9 @@
   body {
     margin: 0;
     background:
-      radial-gradient(ellipse 120% 50% at 50% -10%, #d7eef8 0%, transparent 55%),
-      radial-gradient(ellipse 80% 40% at 0% 100%, #fde7ef 0%, transparent 50%),
-      #f6f8fb;
+      radial-gradient(ellipse 120% 50% at 50% -10%, var(--sky-wash) 0%, transparent 55%),
+      radial-gradient(ellipse 80% 40% at 0% 100%, var(--brand-soft) 0%, transparent 50%),
+      var(--background);
     color: var(--foreground);
     font-family: var(--font-be-vietnam), "Segoe UI", sans-serif;
   }

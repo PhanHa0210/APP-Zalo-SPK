@@ -89,7 +89,7 @@ export function CustomerCard({
       </CardContent>
       {onUpdated ? <button
         type="button"
-        className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full bg-primary text-white"
+        className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground"
         aria-label={editing ? "Hủy sửa tên" : "Sửa tên khách"}
         onClick={() => {
           setError("");

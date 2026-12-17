@@ -93,11 +93,11 @@ export function BalanceManager() {
           </p>
         ) : null}
         {error ? (
-          <p className="rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
+          <p className="rounded-xl bg-danger-surface px-3 py-2 text-sm text-danger-ink" role="alert">
             {error}
           </p>
         ) : null}
-        {saved ? <p className="text-sm text-primary">Đã lưu. Các tin gửi sau sẽ trừ vào số này.</p> : null}
+        {saved ? <p className="text-sm text-brand-ink">Đã lưu. Các tin gửi sau sẽ trừ vào số này.</p> : null}
         <div className="space-y-2">
           <Label htmlFor="balance">Số tiền đang có</Label>
           <Input
@@ -113,11 +113,11 @@ export function BalanceManager() {
           {loading ? "Đang lưu..." : "Lưu số đang có"}
         </Button>
       </form>
-      <div className="my-8 h-px bg-black/20" />
+      <div className="my-8 h-px bg-border" />
       <MonthlyMessageCounts />
-      <div className="my-8 h-px bg-black/20" />
+      <div className="my-8 h-px bg-border" />
       <TokenManager />
-      <Button className="mt-8 w-full border border-black bg-white text-foreground" variant="secondary" asChild>
+      <Button className="mt-8 w-full border border-control-outline bg-card text-foreground" variant="secondary" asChild>
         <Link href="/">Về trang chủ</Link>
       </Button>
     </main>

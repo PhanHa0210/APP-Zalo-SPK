@@ -15,7 +15,7 @@ type Counts = {
 };
 
 const format = new Intl.NumberFormat("vi-VN");
-const selectStyle = "mt-1 h-10 w-full min-w-0 rounded-xl border border-input bg-white px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-[#994165]";
+const selectStyle = "mt-1 h-control-sm w-full min-w-0 rounded-control border border-input bg-card px-2.5 text-control focus-visible:outline-2 focus-visible:outline-ring";
 
 function labels(items: Counts["items"]) {
   const groups = new Map<string, number>();

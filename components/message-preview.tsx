@@ -84,7 +84,7 @@ export function ZaloMessageCard({ paragraphs, rows, closing, showOaLink, label, 
   className?: string;
 }) {
   return (
-    <article aria-label={label} className={cn("w-full max-w-[340px] overflow-hidden rounded-2xl border border-[#e6e6e6] bg-white px-3 pb-3 pt-2.5 text-[14px] leading-5 text-[#222]", className)}>
+    <article aria-label={label} className={cn("w-full max-w-[340px] overflow-hidden rounded-panel border border-panel-border bg-card px-3 pb-3 pt-2.5 text-control leading-5 text-foreground", className)}>
       <header className="pb-3">
         <Image
           src="/logo-message.png"
@@ -105,7 +105,7 @@ export function ZaloMessageCard({ paragraphs, rows, closing, showOaLink, label, 
         ))}
       </dl>
       <p className="mt-3">{closing}</p>
-      {showOaLink ? <p className="mt-3 rounded-lg bg-[#0068ff] py-2.5 text-center text-[14px] font-semibold text-white">
+      {showOaLink ? <p className="mt-3 rounded-lg bg-provider-link py-2.5 text-center text-control font-semibold text-white">
         Đến trang thông tin OA
       </p> : null}
     </article>

@@ -75,14 +75,14 @@ export function ReminderSendNowDialog({ id, version, pin, onClose, onLogout, onO
 
   return (
     <dialog ref={dialog} aria-labelledby="send-now-title" aria-describedby="send-now-detail"
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(29rem,calc(100%_-_2rem))] overflow-y-auto rounded-2xl border border-border bg-white p-5 shadow-2xl backdrop:bg-black/30"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[min(29rem,calc(100%_-_2rem))] overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl backdrop:bg-black/30"
       onClose={onClose} onCancel={(event) => { if (inFlight.current) event.preventDefault(); }}>
       <h2 id="send-now-title" className="text-lg font-bold">Gửi ngay tin nhắc?</h2>
       <p id="send-now-detail" className="mt-2 text-sm leading-6 text-secondary-foreground">
         Khi lượt gửi ngay bắt đầu, lịch này sẽ không gửi lại vào 09:00.
       </p>
       {loading ? <p role="status" className="mt-3 text-sm text-muted-foreground">Đang tải bản xem trước…</p> : null}
-      {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="mt-3 text-sm text-danger-ink">{error}</p> : null}
       {preview ? <div className="mt-4 space-y-3">
         <p className="text-sm"><strong>Người nhận:</strong> {preview.customerName} · {displayPhone(preview.phone)}</p>
         <ZaloMessageCard className="mx-auto" label="Nội dung mẫu Zalo 681359"
