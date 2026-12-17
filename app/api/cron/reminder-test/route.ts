@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
-import { getReminderTestConfig } from "@/lib/reminder-test";
+import { getReminderTestConfig, getReminderTestDetails } from "@/lib/reminder-test";
 import { reminderReply } from "@/lib/reminders-server";
 import { getSupabase } from "@/lib/supabase";
 import { readFreshZaloAccessToken } from "@/lib/zalo";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 const TEST_SEND_WINDOW_MS = 10 * 60_000;
-type Job = { id: string; version: number; tracking_id: string; scheduled_at: string; recipient_guard: string };
+type Job = { id: string; version: number; tracking_id: string; scheduled_at: string; recipient_guard: string; visit_date: string };
 type DB = ReturnType<typeof getSupabase>;
 type Outcome =
   | { status: "accepted"; msgId: string }
@@ -31,8 +31,17 @@ async function sendApprovedTest(db: DB, job: Job, config: NonNullable<ReturnType
     return Number.isFinite(age) && age >= 0 && age < TEST_SEND_WINDOW_MS;
   }
   if (!withinWindow()) return { status: "failed", message: "Đã quá cửa sổ gửi thử. Tin chưa gửi." };
-  if (job.recipient_guard !== config.recipientGuard || !/^test[0-9a-f]{32}$/.test(job.tracking_id)) {
-    return { status: "failed", message: "Cấu hình gửi thử đã thay đổi. Tin chưa gửi." };
+  if (!/^test[0-9a-f]{32}$/.test(job.tracking_id)) {
+    return { status: "failed", message: "Mã tin thử không hợp lệ. Tin chưa gửi." };
+  }
+  let details: Awaited<ReturnType<typeof getReminderTestDetails>>;
+  try {
+    details = await getReminderTestDetails(db, config, job.visit_date);
+  } catch {
+    return { status: "failed", message: "Không xác nhận được hồ sơ hoặc ngày tái khám. Tin chưa gửi." };
+  }
+  if (job.recipient_guard !== details.recipientGuard) {
+    return { status: "failed", message: "Hồ sơ, ngày tái khám hoặc số gửi thử đã thay đổi. Tin chưa gửi." };
   }
   let accessToken: string | null;
   try {
@@ -50,9 +59,9 @@ async function sendApprovedTest(db: DB, job: Job, config: NonNullable<ReturnType
       method: "POST",
       headers: { "Content-Type": "application/json", access_token: accessToken },
       body: JSON.stringify({
-        phone: config.phone,
+        phone: details.phone,
         template_id: REMINDER_TEMPLATE_ID,
-        template_data: config.templateData,
+        template_data: details.templateData,
         tracking_id: job.tracking_id,
       }),
       redirect: "error",

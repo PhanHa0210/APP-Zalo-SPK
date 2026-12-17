@@ -1,6 +1,6 @@
 import { AppError } from "@/lib/http";
 import { reminderApiError, reminderInput, reminderReply } from "@/lib/reminders-server";
-import { createReminderTestConfirmation, getReminderTestConfig, matchesReminderTestPhone, reminderTestPreview, verifyReminderTestConfirmation } from "@/lib/reminder-test";
+import { createReminderTestConfirmation, getReminderTestConfig, getReminderTestDetails, matchesReminderTestPhone, reminderTestPreview, verifyReminderTestConfirmation } from "@/lib/reminder-test";
 import { getSupabase } from "@/lib/supabase";
 
 export const runtime = "nodejs";
@@ -38,18 +38,20 @@ export async function POST(request: Request) {
       const locked = Boolean(priorAttempt.data);
       const mayPreview = action === "preview" && !locked && !["pending", "processing", "unknown"].includes(item?.status ?? "");
       if (mayPreview) {
-        const confirmation = createReminderTestConfirmation(config.recipientGuard);
+        const details = await getReminderTestDetails(db, config, body.visitDate);
+        const confirmation = createReminderTestConfirmation(details.recipientGuard);
         return reminderReply({ ok: true, enabled: true, item, locked, confirmation,
-          preview: { ...reminderTestPreview(config, new Date(Date.now() + 15 * 60_000).toISOString()), confirmation },
+          preview: { ...reminderTestPreview(details, new Date(Date.now() + 15 * 60_000).toISOString()), confirmation },
         });
       }
       return reminderReply({ ok: true, enabled: true, item, locked });
     }
     if (action === "schedule") {
       // The typed phone was only compared; confirmation is bound to the configured recipient. SQL fixes the delay.
-      const nonce = verifyReminderTestConfirmation(body.confirmation, config.recipientGuard);
+      const details = await getReminderTestDetails(db, config, body.visitDate);
+      const nonce = verifyReminderTestConfirmation(body.confirmation, details.recipientGuard);
       if (!nonce) throw new AppError("Xác nhận gửi thử đã hết hạn hoặc cấu hình đã đổi. Mở lại bản xem trước.", "VALIDATION", 400);
-      const { data, error } = await db.rpc("schedule_reminder_test", { p_recipient_guard: config.recipientGuard, p_confirmation_nonce: nonce });
+      const { data, error } = await db.rpc("schedule_reminder_test", { p_recipient_guard: details.recipientGuard, p_confirmation_nonce: nonce, p_visit_date: details.visitDate });
       if (error?.code === "23505") throw new AppError("Xác nhận đã dùng hoặc đã có tin thử đang chờ.", "VALIDATION", 409);
       const job = (data as Job[] | null)?.[0];
       if (error) throw new AppError("Không xác nhận được tin thử đã lên lịch. Kiểm tra trạng thái.", "UNKNOWN", 502);

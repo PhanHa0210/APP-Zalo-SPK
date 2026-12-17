@@ -443,7 +443,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
                     className="h-8 border border-border bg-white px-2.5 aria-pressed:border-pink-200 aria-pressed:bg-pink-50 aria-pressed:text-[#8c2c50]"
                     onClick={() => { setChoice(value); setExact(""); setFormError(""); }}>{label}</Button>
                 )}
-                {!editing ? <ReminderTestControl disabled={busy} /> : null}
+                {!editing ? <ReminderTestControl disabled={busy} selectedVisitDate={visitDate} /> : null}
               </div>
               {choice === "custom" ? <Input type="number" aria-label="Số ngày tái khám" min={1} max={365} placeholder="1–365 ngày" value={custom}
                 className="h-9" autoFocus onChange={(e) => { setCustom(e.target.value); setFormError(""); }} /> : null}

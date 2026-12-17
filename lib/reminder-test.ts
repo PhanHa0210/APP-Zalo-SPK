@@ -1,28 +1,17 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { normalizePhone, displayPhone } from "@/lib/phone";
-import { formatReminderNoticeDate, REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { findCustomer, toCustomer } from "@/lib/customers";
+import { AppError } from "@/lib/http";
+import { reminderTemplateData, REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
 
-const TEMPLATE_KEYS = ["customer_name", "customer_code", "notice_date", "consultation_type_num1", "Doctor_Name"] as const;
-type TemplateKey = typeof TEMPLATE_KEYS[number];
-export type ReminderTestConfig = { phone: string; recipientGuard: string; templateData: Record<TemplateKey, string> };
-
-function parseTemplateData(input: string | undefined): ReminderTestConfig["templateData"] | null {
-  if (!input || input.length > 1000) return null;
-  try {
-    const parsed: unknown = JSON.parse(input);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || Object.keys(parsed).length !== TEMPLATE_KEYS.length) return null;
-    const values = parsed as Record<string, unknown>;
-    if (TEMPLATE_KEYS.some(key => !Object.hasOwn(values, key) || typeof values[key] !== "string" ||
-        values[key] === "" || (values[key] as string).trim() !== values[key] ||
-        (values[key] as string).length > 30 || /[\r\n]/.test(values[key] as string))) return null;
-    if (values.consultation_type_num1 !== "lịch tái khám" || values.Doctor_Name !== "Fanpage") return null;
-    const date = / \((\d{2})\/(\d{2})\/(\d{4})\)$/.exec(values.notice_date as string);
-    if (!date || formatReminderNoticeDate(date[3] + "-" + date[2] + "-" + date[1]) !== values.notice_date) return null;
-    return Object.fromEntries(TEMPLATE_KEYS.map(key => [key, values[key]])) as ReminderTestConfig["templateData"];
-  } catch {
-    return null;
-  }
-}
+export type ReminderTestConfig = { phone: string };
+export type ReminderTestDetails = {
+  phone: string;
+  visitDate: string;
+  recipientGuard: string;
+  templateData: ReturnType<typeof reminderTemplateData>;
+};
 
 export function strictReminderTestPhone(value: unknown) {
   if (typeof value !== "string" || value.length > 24) return null;
@@ -43,14 +32,32 @@ export function getReminderTestConfig(): ReminderTestConfig | null {
   const secret = process.env.REMINDER_TEST_CRON_SECRET ?? "";
   if (process.env.REMINDER_TEST_REAL_ENABLED !== "true" || secret.trim().length < 32) return null;
   const phone = strictReminderTestPhone(process.env.REMINDER_TEST_PHONE);
-  const templateData = parseTemplateData(process.env.REMINDER_TEST_TEMPLATE_DATA);
-  if (!phone || !templateData) return null;
-  const recipientGuard = createHmac("sha256", secret)
-    .update("zalo-reminder-real-test-recipient:" + JSON.stringify([phone, templateData])).digest("hex");
-  return { phone, recipientGuard, templateData };
+  return phone ? { phone } : null;
 }
 
-export function reminderTestPreview(config: ReminderTestConfig, scheduledAt: string) {
+export async function getReminderTestDetails(
+  db: SupabaseClient, config: ReminderTestConfig, visitDate: unknown,
+): Promise<ReminderTestDetails> {
+  if (typeof visitDate !== "string") throw new AppError("Chọn ngày tái khám thật.", "VALIDATION", 400);
+  // Date validation happens before looking up any customer.
+  try {
+    reminderTemplateData("", "", visitDate);
+  } catch {
+    throw new AppError("Chọn ngày tái khám hợp lệ.", "VALIDATION", 400);
+  }
+  const found = await findCustomer(db, config.phone);
+  if (!found) throw new AppError("Không tìm thấy hồ sơ cho số được phép gửi thử. Không tạo hồ sơ mới.", "NOT_FOUND", 404);
+  const { name, customerCode } = toCustomer(found);
+  const templateData = reminderTemplateData(name, customerCode, visitDate);
+  if (Object.values(templateData).some(v => !v.trim() || v.length > 30 || /[\r\n]/.test(v))) {
+    throw new AppError("Hồ sơ không vừa mẫu Zalo. Chưa lên lịch gửi.", "VALIDATION", 400);
+  }
+  const recipientGuard = createHmac("sha256", process.env.REMINDER_TEST_CRON_SECRET ?? "")
+    .update("zalo-reminder-real-test-visit:" + JSON.stringify([config.phone, visitDate, templateData])).digest("hex");
+  return { phone: config.phone, visitDate, recipientGuard, templateData };
+}
+
+export function reminderTestPreview(config: ReminderTestDetails, scheduledAt: string) {
   const d = config.templateData;
   const phone = config.phone;
   return {
@@ -59,6 +66,7 @@ export function reminderTestPreview(config: ReminderTestConfig, scheduledAt: str
     customerName: d.customer_name,
     customerCode: d.customer_code,
     noticeDate: d.notice_date,
+    visitDate: config.visitDate,
     consultationType: d.consultation_type_num1,
     doctorName: d.Doctor_Name,
     templateData: d,
@@ -70,7 +78,7 @@ const CONFIRMATION_MS = 5 * 60_000;
 
 function signConfirmation(recipientGuard: string, expires: string, nonce: string) {
   return createHmac("sha256", process.env.REMINDER_TEST_CRON_SECRET ?? "")
-    .update(["zalo-reminder-real-test-confirm", recipientGuard, expires, nonce].join(":")).digest("hex");
+    .update(["zalo-reminder-real-test-visit-confirm", recipientGuard, expires, nonce].join(":")).digest("hex");
 }
 
 export function createReminderTestConfirmation(recipientGuard: string) {

@@ -8,16 +8,24 @@ const db = new PGlite();
 const q = (sql, params) => db.query(sql, params);
 const scalar = async (sql, params) => Object.values((await q(sql, params)).rows[0])[0];
 const guard = "a".repeat(64);
-const schedule = async (nonce = randomUUID()) => (await q("select * from schedule_reminder_test($1,$2)", [guard, nonce])).rows[0];
+const schedule = async (nonce = randomUUID()) => (await q("select * from schedule_reminder_test($1,$2,'2026-12-28')", [guard, nonce])).rows[0];
 try {
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   const migration = await readFile("supabase/migrations/202612160002_reminder_test.sql", "utf8");
   await db.exec(migration);
-  await db.exec(migration);
+  const legacy = (await q("select * from schedule_reminder_test($1,$2)", [guard, randomUUID()])).rows[0];
+  const visitMigration = await readFile("supabase/migrations/202612170003_reminder_test_real_visit.sql", "utf8");
+  await db.exec(visitMigration);
+  await db.exec(visitMigration);
+  assert.equal(await scalar("select status from reminder_test_jobs where id=$1",[legacy.id]), "canceled");
+  assert.equal(await scalar("select attempted_at from reminder_test_jobs where id=$1",[legacy.id]), null);
+  assert.equal(await scalar("select to_regprocedure('schedule_reminder_test(text,uuid)')"), null);
+  await assert.rejects(q("select * from schedule_reminder_test($1,$2,null)", [guard,randomUUID()]), e => e.code === "22007");
   const nonce = randomUUID();
   const first = await schedule(nonce);
   assert.equal(new Date(first.scheduled_at) - new Date(first.created_at), 900_000);
   assert.equal(first.recipient_guard, guard);
+  assert.equal(new Date(first.visit_date).toISOString().slice(0,10),"2026-12-28");
   assert.equal(await schedule(),undefined);
   assert.equal((await q("select * from claim_reminder_test()")).rows.length, 0);
   assert.equal((await q("select * from cancel_reminder_test($1,$2)", [first.id,first.version+1])).rows.length, 0);
@@ -36,6 +44,7 @@ try {
   assert.equal(claimed.id,due.id);
   assert.equal(claimed.recipient_guard,guard);
   assert.ok(claimed.attempted_at);
+  assert.equal(new Date(claimed.visit_date).toISOString().slice(0,10),"2026-12-28");
   assert.equal(await schedule(),undefined);
   assert.equal((await q("select * from claim_reminder_test()")).rows.length,0);
   assert.equal(await scalar("select finish_reminder_test($1,$2,'accepted','fixture-message',null)",[due.id,claimed.version]),true);
@@ -59,7 +68,7 @@ try {
   await assert.rejects(db.exec("set role anon; select * from reminder_test_jobs;"), /permission denied/);
   await db.exec("reset role;");
   await assert.rejects(db.exec("set role authenticated; select * from claim_reminder_test();"), /permission denied/);
-  console.log("PASS: test DB isolated, +15 minutes precisely, one active, not-due/no premature claim, versioned cancellation before due, one claim and finish, stale pre-claim does not consume; accepted/failed/unknown consume one global attempt; non-service denied.");
+  console.log("PASS: V2→V3 idempotent upgrade, legacy job canceled without consuming allowance, visit_date persisted and returned from claim; test DB isolated, +15 minutes precisely, one active, not-due/no premature claim, versioned cancellation before due, one claim and finish, stale pre-claim does not consume; accepted/failed/unknown consume one global attempt; non-service denied.");
 } catch (error) {
   console.error(error.message, error.code, error.where);
   process.exitCode = 1;
