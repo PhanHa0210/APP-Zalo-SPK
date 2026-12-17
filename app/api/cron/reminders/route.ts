@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { readBalance } from "@/lib/balance";
 import { AppError } from "@/lib/http";
 import { canAffordMessage, MESSAGE_PRICE_VND } from "@/lib/money";
-import { guardedReminderDispatch, reminderActivation, reminderDispatchBlocked } from "@/lib/reminder-dispatch-guard";
+import { guardedReminderDispatch, reminderActivation, reminderDailyWindow, reminderDispatchBlocked, reminderReleaseOptedIn } from "@/lib/reminder-dispatch-guard";
 import { REMINDER_TEMPLATE_ID, reminderTemplateData } from "@/lib/reminder-date";
 import { reminderReply } from "@/lib/reminders-server";
 import { getSupabase } from "@/lib/supabase";
@@ -13,8 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Review release: no environment value or cron can enable outbound sends from this build.
-const REMINDER_SENDING_RELEASED = false;
+const MAX_CLAIMS_PER_TICK = 2;
 
 type Job = { id: string; version: number; customer_id: string; tracking_id: string; visit_date: string; send_at: string };
 type Outcome = { status: "accepted" | "failed" | "unknown"; msgId?: string; message?: string };
@@ -99,20 +98,25 @@ async function reconcile(db: DB, activation: number) {
 
 export async function POST(request: Request) {
   if (!authorized(request)) return reminderReply({ ok: false }, 401);
-  // Fail closed. With the flag off, even authorized crons do not claim or mutate any row.
-  if (!REMINDER_SENDING_RELEASED || process.env.REMINDER_ZALO_SEND_ENABLED !== "true") {
+  // A new opt-in is mandatory; older send flags/cron alone cannot open this release.
+  if (!reminderReleaseOptedIn(
+    process.env.REMINDER_ZALO_RELEASE_ENABLED, process.env.REMINDER_ZALO_SEND_ENABLED, process.env.VERCEL_ENV,
+  )) {
     return reminderReply({ ok: true, enabled: false, claimed: 0 });
   }
 
   const start = Date.now();
   const activation = reminderActivation(process.env.REMINDER_DISPATCH_NOT_BEFORE, start);
   if (activation === null) return reminderReply({ ok: true, enabled: false, claimed: 0, reason: "dispatch_cutoff" });
+  const window = reminderDailyWindow(start);
+  if (!window) return reminderReply({ ok: true, enabled: true, claimed: 0, reason: "outside_daily_window" });
   const stats = { claimed: 0, accepted: 0, failed: 0, unknown: 0, delivered: 0 };
+  let dueRemaining: number | null = null;
   try {
     const db = getSupabase();
     const sweep = await db.rpc("sweep_appointment_reminders");
     if (sweep.error) throw new Error("reminder sweep");
-    for (let i = 0; i < 2 && Date.now() - start < 16_000; i++) {
+    for (let i = 0; i < MAX_CLAIMS_PER_TICK && Date.now() - start < 16_000 && Date.now() < window.closes; i++) {
       const { data, error } = await db.rpc("claim_appointment_reminder");
       if (error) throw new Error("reminder claim");
       const job = (data as Job[] | null)?.[0];
@@ -129,8 +133,12 @@ export async function POST(request: Request) {
       if (finished.error || finished.data !== true) throw new Error("reminder result");
       stats[result.status]++;
     }
-    if (Date.now() - start < 15_000) stats.delivered = await reconcile(db, activation);
-    return reminderReply({ ok: true, enabled: true, ...stats });
+    // Expose only a count for the current slot so a full batch is not mistaken for an empty queue.
+    const remaining = await db.from("appointment_reminders").select("id", { count: "exact", head: true })
+      .eq("status", "pending").eq("send_at", new Date(window.opens).toISOString());
+    if (!remaining.error) dueRemaining = remaining.count;
+    if (Date.now() - start < 15_000 && Date.now() < window.closes) stats.delivered = await reconcile(db, activation);
+    return reminderReply({ ok: true, enabled: true, ...stats, dueRemaining });
   } catch {
     // No credentials, identifiers, provider responses or patient data in cron response.
     return reminderReply({ ok: false, enabled: true, ...stats }, 502);

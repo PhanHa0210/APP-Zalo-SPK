@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guardedReminderDispatch, reminderActivation } from "../lib/reminder-dispatch-guard.ts";
+import { guardedReminderDispatch, reminderActivation, reminderDailyWindow, reminderReleaseOptedIn } from "../lib/reminder-dispatch-guard.ts";
 
 const at = Date.parse("2026-12-20T13:00:00Z");
 const sendAt = "2026-12-20T13:00:00+00:00";
@@ -18,11 +18,29 @@ test("invalid, pre-cutoff, future and stale jobs never call provider", async () 
     ["2026-12-20T12:59:00+00:00", at - 120_000, at],
     [sendAt, at + 1, at + 20],
     [sendAt, at - 1, at - 1],
-    [sendAt, at, at + 10 * 60_000 + 1],
+    [sendAt, at, at + 10 * 60_000],
   ] as const) {
     assert.equal((await guardedReminderDispatch(stored, cutoff, now, send)).status, "failed");
   }
   assert.equal(sends, 0);
-  assert.equal((await guardedReminderDispatch(sendAt, at, at + 10 * 60_000, send)).status, "accepted");
+  assert.equal((await guardedReminderDispatch(sendAt, at, at + 10 * 60_000 - 1, send)).status, "accepted");
   assert.equal(sends, 1);
+});
+
+test("old settings never enable the release and preview does not send", () => {
+  assert.equal(reminderReleaseOptedIn(undefined, "true", "production"), false);
+  assert.equal(reminderReleaseOptedIn("true", undefined, "production"), false);
+  assert.equal(reminderReleaseOptedIn("true", "true", "preview"), false);
+  assert.equal(reminderReleaseOptedIn("true", "true", "development"), false);
+  assert.equal(reminderReleaseOptedIn("TRUE", "true", "production"), false);
+  assert.equal(reminderReleaseOptedIn("true", "true", "production"), true);
+});
+test("daily UTC window corresponds to 20:00 up to, not including, 20:10 Vietnam", () => {
+  assert.equal(reminderDailyWindow(at - 1), null);
+  assert.deepEqual(reminderDailyWindow(at), { opens: at, closes: at + 600_000 });
+  assert.deepEqual(reminderDailyWindow(at + 599_999), { opens: at, closes: at + 600_000 });
+  assert.equal(reminderDailyWindow(at + 600_000), null);
+  assert.equal(reminderDailyWindow(Date.parse("2026-12-20T13:00:00+07:00")), null);
+  assert.equal(reminderDailyWindow(Date.parse("2026-12-20T20:05:00+07:00"))?.opens, at);
+  assert.equal(reminderDailyWindow(NaN), null);
 });
