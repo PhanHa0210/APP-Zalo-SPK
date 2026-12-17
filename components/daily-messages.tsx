@@ -81,7 +81,7 @@ export function DailyMessageList({ sendRevision, mobile = false }: { sendRevisio
 
   return (
     <section
-      className={mobile ? "min-w-0" : "hidden min-w-0 self-start lg:sticky lg:top-[max(1.25rem,env(safe-area-inset-top))] lg:col-start-1 lg:row-start-1 lg:mt-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)] lg:block"}
+      className={mobile ? "min-w-0" : "hidden min-w-0 self-start lg:sticky lg:top-[max(1.25rem,env(safe-area-inset-top))] lg:col-start-1 lg:row-start-2 lg:block"}
       aria-labelledby="daily-message-title"
     >
       <Card className="overflow-hidden border-black/10 shadow-[0_12px_32px_rgba(24,24,27,0.08)]">

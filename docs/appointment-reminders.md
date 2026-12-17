@@ -1,0 +1,67 @@
+# Nhắc lịch tái khám (mẫu Zalo 681359)
+
+Thay đổi này thêm một bảng và các API mới; không thay logic Gửi tin hoặc cron làm mới token đang dùng. Nhắc lịch chỉ giữ ngày ghi trong tin, không chỉnh lịch khám tại hệ thống phòng khám.
+
+- Hẹn sau **1–2 ngày** → nhắc trước **1 ngày**; sau **3–5 ngày** → trước **2 ngày**; từ **6 ngày** → trước **3 ngày**. Tất cả dùng lịch Việt Nam **20:00, Asia/Ho_Chi_Minh**. Chặn giờ gửi đã qua (kể cả đúng 20:00). Sửa ngày thì tính lại từ ngày thao tác; không sửa nếu ngày không đổi.
+- Tạo lịch/chỉnh sửa chỉ lưu, không gửi. Hủy giữ bản ghi kiểm tra, không xóa khách. Sửa/hủy yêu cầu phiên bản hiện tại và trạng thái chờ gửi. Một khách chỉ có một nhắc lịch chưa bị hủy cho một ngày tái khám.
+- Các cột thời gian được tách: visit_date, send_at, sent_at. “Đã gửi hôm nay” mặc định lấy hôm nay; có thể chọn ngày trước đó. API đọc sent_at từ 00:00 đến trước 00:00 ngày kế tiếp theo giờ Việt Nam; không dùng ngày tái khám hoặc giờ dự kiến. Mục Tin cần kiểm tra chỉ hiện khi xem ngày hiện tại. “Zalo đã tiếp nhận” là có mã tin; chỉ đổi thành “Khách đã nhận” khi truy vấn Zalo xác nhận.
+- Job xử lý đến hạn khóa từng hàng bằng SKIP LOCKED, chỉ gửi một lần cho một lần claim. Không tự gửi lại khi không rõ kết quả, đã hết lease hoặc DB mất kết nối sau lúc Zalo trả lời. Soát trạng thái với mã tracking_id, msg_id và giờ thực tế nếu phát sinh. Không tự đặt lại pending. Nếu không gửi kịp trước ngày hẹn, lịch được chuyển lỗi thay vì gửi muộn vào/sau ngày hẹn.
+- Kiểm tra số dư trước khi gửi. Kết quả tiếp nhận và ghi trừ phí hạch toán trong một giao dịch; cạnh tranh với luồng gửi tay vẫn có thể làm số dư thiếu sau khi Zalo tiếp nhận, trường hợp đó đánh dấu fee_pending để đối soát, không gửi lại. Mẫu Zalo và phí phải được kiểm tra trước khi bật thật. Lịch nhắc có lịch sử riêng, không ghi sang bảng messages của luồng gửi tay.
+- Hàm RPC chỉ service_role. Các API thao tác dùng PIN hiện tại. Giữ URL và khóa máy chủ ngoài mã nguồn, tránh dùng môi trường preview trỏ DB/phòng khám thật.
+
+## Thành phần giao diện dùng chung
+
+- `CustomerCard`: cùng tên, mã KH, số điện thoại và cách trình bày ở Gửi tin và Nhắc lịch. Sửa tên chỉ hiện ở luồng có quyền thay đổi hồ sơ.
+- `ZaloMessageCard`: khung xem trước dùng chung; nội dung và nút OA vẫn tùy đúng mẫu tin.
+- `VietnameseDateInput`: lịch chọn ngày dùng cho lọc ngày gửi và ngày tái khám, luôn hiện ngày/tháng/năm trên trang.
+
+## Triển khai (chưa thực hiện)
+
+Bản đưa lên main để kiểm tra có khóa `REMINDER_SENDING_RELEASED=false`: cron không lấy việc và không gọi Zalo, kể cả khi biến bật gửi đang có sẵn. Chỉ gỡ khóa trong bản phát hành được duyệt riêng.
+
+Chỉ bật gửi thật trên môi trường đã xác nhận được phép phục vụ vận hành phòng khám. Nếu dùng Vercel, [Hobby](https://vercel.com/docs/plans/hobby) chỉ dành cho sử dụng cá nhân, phi thương mại. Không dùng dữ liệu khách thật hoặc khóa thật trong lượt thử demo.
+
+1. Chạy migration mới `supabase/migrations/202612160001_appointment_reminders.sql` trong dự án Supabase **thử riêng**, trên nền `supabase/schema.sql` đã áp dụng. Không chạy lại toàn bộ schema nền trên DB đang sử dụng.
+2. Chạy `node --test tests/reminder-date.test.mts`, `npm run build`, rồi thử luồng tại staging với số giả và worker tắt.
+3. Tạo bí mật riêng độ dài ít nhất 32 ký tự cho **REMINDER_CRON_SECRET** trên máy chủ. Giữ **REMINDER_ZALO_SEND_ENABLED=false** (mặc định nếu không có biến). Không đưa khóa này vào client hay dùng lại PIN/khóa Supabase.
+4. Khi được duyệt cho môi trường thật: áp dụng migration bổ sung trước khi deploy app. Xác nhận quyền PIN, kiểm tra các lịch quá hạn/chờ gửi, cấu hình mẫu 681359 được OA cho phép, phí và số dư. Bật thử cron ở trạng thái gửi tắt. Đối chiếu kết quả HTTP đúng 200 với `{"ok":true,"enabled":false,"claimed":0}`. Không dùng môi trường hoặc OA thật để chạy thử hàng loạt.
+5. Chỉ sau khi được phép mới đặt **REMINDER_DISPATCH_NOT_BEFORE** thành mốc bật gửi ISO 8601 có múi giờ (ví dụ `2026-12-20T19:55:00+07:00`) rồi bật **REMINDER_ZALO_SEND_ENABLED=true** cho đúng production deployment. Thiếu mốc, sai hoặc mốc còn ở tương lai: cron không nhận việc. Lịch có giờ gửi trước mốc, sai 20:00 Việt Nam hoặc đến muộn quá 10 phút sẽ thất bại, không gọi Zalo, không trừ phí. Worker cũng chỉ đọc access token đang còn hạn trên 5 phút; nó không đọc refresh token, không tạo token từ biến môi trường, và không làm mới OAuth ngay cả khi kiểm tra giao tin. Luồng gửi tay và cron token hiện tại không đổi. Giám sát mục Tin chưa xác nhận, `cron.job_run_details` và mã HTTP trong pg_net/nhật ký máy chủ. Vòng cron 1 phút; mỗi lần xử lý tối đa hai tin, có thể trễ hơn 20:00 do tải/lỗi. Emoji hoặc dữ liệu ngoài giới hạn 30 ký tự nên được rà soát trong môi trường thử. Các lịch quá cửa sổ gửi không được tự bù sau downtime.
+6. Cần dừng: tắt gửi (deploy lại với biến false), tắt lịch cron, kiểm tra các hàng processing/unknown trước khi bật lại. Không xóa bảng để rollback giao diện.
+
+## Supabase Cron (chỉ là hướng dẫn, không chạy tự động)
+
+Bật `pg_cron` và `pg_net` bằng Dashboard trên đúng dự án, dùng Vault lưu hai tên `clinic_reminder_worker_origin` (HTTPS, không có dấu slash cuối) và `clinic_reminder_worker_bearer` (cùng secret máy chủ). Không đặt giá trị bí mật trong migration hoặc ô SQL ghi lịch sử. Giới hạn quyền truy cập Vault/pg_net, vì hàng gửi tạm có thể chứa auth header. Bảo vệ staging để chỉ worker thử được gọi.
+
+```sql
+select cron.schedule(
+  'clinic-appointment-reminders',
+  '* * * * *',
+  $job$
+    select net.http_post(
+      url := (select decrypted_secret from vault.decrypted_secrets
+              where name = 'clinic_reminder_worker_origin') || '/api/cron/reminders',
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets
+                                        where name = 'clinic_reminder_worker_bearer')
+      ),
+      body := '{}'::jsonb,
+      timeout_milliseconds := 60000
+    );
+  $job$
+);
+```
+
+Không dùng truy vấn có auth header để báo cáo kết quả. Mã HTTP 401 hoặc 502 cần kiểm tra qua nhật ký máy chủ; cron chạy thành công chỉ cho biết đã xếp yêu cầu HTTP, không chứng tỏ Zalo giao tin. Có thể tắt job bằng Dashboard. Tài liệu gốc: [Supabase Cron](https://supabase.com/docs/guides/cron), [pg_net](https://supabase.com/docs/guides/database/extensions/pg_net).
+
+## Kiểm tra migration ngoại tuyến
+
+Test SQL chạy PostgreSQL trong bộ nhớ qua PGlite, không gọi Supabase hay đọc .env. Cài phụ thuộc test tại một thư mục tạm, không thêm vào ứng dụng:
+
+```sh
+test_dir="$(mktemp -d)"
+npm --prefix "$test_dir" install --ignore-scripts --no-audit --no-fund @electric-sql/pglite
+PGLITE_MODULE="$test_dir/node_modules/@electric-sql/pglite/dist/index.js" node tests/reminder-db.test.mjs
+```
+
+Môi trường WASM kiểm tra các trạng thái và thứ tự claim trong một kết nối PostgreSQL; không thay thế diễn tập đa kết nối trên staging. Bản này không có thao tác tự thử lại, không có nút quyết toán phí chưa ghi, và theo dõi giao tin tối đa ba ngày; trường hợp cần can thiệp phải được người vận hành đối soát trước.

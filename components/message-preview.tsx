@@ -1,4 +1,6 @@
 import Image from "next/image";
+import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import { isLabTemplate, templateData, type PreviewValues, type Template } from "@/lib/templates";
 
 function FilledLine({ text, parameters }: { text: string; parameters: Record<string, string> }) {
@@ -43,7 +45,28 @@ export function MessagePreview({
   ];
 
   return (
-    <article className="w-full max-w-[340px] overflow-hidden rounded-2xl border border-[#e6e6e6] bg-white px-3 pb-3 pt-2.5 text-[14px] leading-5 text-[#222]">
+    <ZaloMessageCard
+      rows={rows}
+      closing={template.closing}
+      paragraphs={template.paragraphs.map((paragraph) =>
+        <FilledLine key={paragraph} text={paragraph} parameters={parameters} />
+      )}
+      showOaLink
+    />
+  );
+}
+
+/** Shared message furniture. Templates remain separate; only show an OA link if that template has one. */
+export function ZaloMessageCard({ paragraphs, rows, closing, showOaLink, label, className }: {
+  paragraphs: ReactNode;
+  rows: { label: string; value: ReactNode }[];
+  closing: ReactNode;
+  showOaLink?: boolean;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <article aria-label={label} className={cn("w-full max-w-[340px] overflow-hidden rounded-2xl border border-[#e6e6e6] bg-white px-3 pb-3 pt-2.5 text-[14px] leading-5 text-[#222]", className)}>
       <header className="pb-3">
         <Image
           src="/logo-message.png"
@@ -54,11 +77,7 @@ export function MessagePreview({
           style={{ width: "auto", height: "2.75rem" }}
         />
       </header>
-      <div className="space-y-2">
-        {template.paragraphs.map((paragraph) => (
-          <FilledLine key={paragraph} text={paragraph} parameters={parameters} />
-        ))}
-      </div>
+      <div className="space-y-2">{paragraphs}</div>
       <dl className="mt-3 space-y-2">
         {rows.map((row) => (
           <div key={row.label} className="grid grid-cols-[6.4rem_1fr] gap-x-3">
@@ -67,10 +86,10 @@ export function MessagePreview({
           </div>
         ))}
       </dl>
-      <p className="mt-3">{template.closing}</p>
-      <p className="mt-3 rounded-lg bg-[#0068ff] py-2.5 text-center text-[14px] font-semibold text-white">
+      <p className="mt-3">{closing}</p>
+      {showOaLink ? <p className="mt-3 rounded-lg bg-[#0068ff] py-2.5 text-center text-[14px] font-semibold text-white">
         Đến trang thông tin OA
-      </p>
+      </p> : null}
     </article>
   );
 }

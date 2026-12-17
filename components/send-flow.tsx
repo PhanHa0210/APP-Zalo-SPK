@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BookOpen, Check, ChevronLeft, ChevronRight, ClipboardCheck, FlaskConical, ListChecks, Pencil, Search, X } from "lucide-react";
+import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, FlaskConical, ListChecks, Search, Send, X } from "lucide-react";
 import { post, type ApiError } from "@/components/api";
 import { ClinicHeader } from "@/components/clinic-header";
 import { DailyMessageList } from "@/components/daily-messages";
+import { CustomerCard, type Customer } from "@/components/customer-card";
 import { MessagePreview } from "@/components/message-preview";
+import { ReminderFlow } from "@/components/reminder-flow";
 import { MESSAGE_STATUS, type MessageState } from "@/components/message-status";
 import { useSession } from "@/components/pin-gate";
 import { Button } from "@/components/ui/button";
@@ -16,12 +18,6 @@ import { todayInputValue, toNoticeDate } from "@/lib/date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
 import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, isRulesLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
-
-type Customer = {
-  name: string;
-  customerCode: string;
-  phone: string;
-};
 
 const DESKTOP_QUERY = "(min-width: 64rem)";
 const SEND_NOTIFICATION_MS = 4000;
@@ -61,6 +57,10 @@ type HistoryItem = {
 export function SendFlow() {
   const { pin, logout } = useSession();
   const [desktop, setDesktop] = useState(false);
+  const [mode, setMode] = useState<"send" | "reminders">("send");
+  const [reminderCustomer, setReminderCustomer] = useState<Customer | null>(null);
+  const [reminderComposing, setReminderComposing] = useState(false);
+  const reminders = mode === "reminders";
   const [area, setArea] = useState<Area>("home");
   const [step, setStep] = useState<Step>("phone");
   const [templateId, setTemplateId] = useState<TemplateId | null>(null);
@@ -175,6 +175,13 @@ export function SendFlow() {
   function openSend() {
     goHome();
     setArea("send");
+  }
+
+  function openReminders(prefilled: Customer | null = null) {
+    if (reminders && !prefilled) return;
+    setReminderCustomer(prefilled);
+    setReminderComposing(Boolean(prefilled));
+    setMode("reminders");
   }
 
   async function lookup(event: FormEvent) {
@@ -350,14 +357,12 @@ export function SendFlow() {
 
   const workflow = (
     <main
-      className={`mx-auto min-h-dvh w-full max-w-[430px] px-4 pt-[max(1rem,env(safe-area-inset-top))] lg:col-start-2 lg:row-start-1 ${
+      className={`mx-auto w-full max-w-[430px] px-4 lg:col-start-2 lg:row-start-2 ${
         typeof balance === "number"
           ? "pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-8"
           : "pb-[max(2rem,env(safe-area-inset-bottom))]"
       }`}
     >
-      <ClinicHeader />
-
       {area === "send" && (!desktop || step === "details" || step === "confirm") ? <StepBar step={step} /> : null}
 
       {error ? (
@@ -492,6 +497,9 @@ export function SendFlow() {
             note={existed ? "Hồ sơ đã có." : "Đã lưu hồ sơ và cấp mã KH."}
             onUpdated={setCustomer}
           />
+          <Button type="button" variant="ghost" size="sm" className="w-full border border-border bg-card" onClick={() => openReminders(customer)}>
+            <CalendarDays className="size-4" aria-hidden="true" /> Nhắc tái khám
+          </Button>
           <section aria-labelledby="send-template-heading" className="space-y-2.5">
             <h2 id="send-template-heading" className="px-0.5 pt-1 text-sm font-semibold tracking-wide">
               CHỌN MỤC TIN NHẮN CẦN GỬI
@@ -802,17 +810,34 @@ export function SendFlow() {
   );
 
   return (
-    <div className="lg:mx-auto lg:grid lg:max-w-[96rem] lg:grid-cols-[minmax(22rem,1fr)_minmax(0,430px)_minmax(11rem,1fr)] lg:gap-4 lg:px-4">
-      {desktop ? <DailyMessageList sendRevision={sendRevision} /> : null}
-      {workflow}
-      {desktop ? (
-        <aside className="hidden w-full min-w-0 max-w-60 self-start lg:sticky lg:top-[max(1.25rem,env(safe-area-inset-top))] lg:col-start-3 lg:row-start-1 lg:mt-[calc(max(1rem,env(safe-area-inset-top))+5.5rem)] lg:block">
+    <div className={`min-h-dvh lg:mx-auto lg:grid lg:max-w-[96rem] lg:content-start lg:gap-x-4 lg:px-4 ${
+      reminders ? "lg:grid-cols-[minmax(0,1fr)_15rem]" : "lg:grid-cols-[minmax(22rem,1fr)_minmax(0,430px)_minmax(11rem,1fr)]"
+    }`}>
+      <div className="px-4 pb-4 pt-[max(0.8rem,env(safe-area-inset-top))] lg:col-span-full lg:row-start-1">
+        <ClinicHeader compact />
+        <nav className="flex justify-center" aria-label="Chọn tác vụ">
+          <div className="inline-flex gap-1 rounded-[0.85rem] border border-border bg-secondary/90 p-1 shadow-sm">
+            <Button type="button" variant="ghost" size="sm" aria-current={!reminders ? "page" : undefined}
+              className="min-w-28 border border-transparent text-secondary-foreground aria-[current=page]:border-pink-200 aria-[current=page]:bg-pink-50 aria-[current=page]:text-[#8c2c50]"
+              onClick={() => setMode("send")}><Send className="size-[1rem]" aria-hidden="true" /> Gửi tin</Button>
+            <Button type="button" variant="ghost" size="sm" aria-current={reminders ? "page" : undefined}
+              className="min-w-28 border border-transparent text-secondary-foreground aria-[current=page]:border-pink-200 aria-[current=page]:bg-pink-50 aria-[current=page]:text-[#8c2c50]"
+              onClick={() => openReminders()}><CalendarDays className="size-[1rem]" aria-hidden="true" /> Nhắc lịch</Button>
+          </div>
+        </nav>
+      </div>
+      {desktop && !reminders ? <DailyMessageList sendRevision={sendRevision} /> : null}
+      {reminders ? <div className={reminderComposing ? "min-w-0 lg:col-span-full lg:row-start-2" : "min-w-0 lg:col-start-1 lg:row-start-2"}>
+        <ReminderFlow initialCustomer={reminderCustomer} onComposingChange={setReminderComposing} />
+      </div> : workflow}
+      {desktop && (!reminders || !reminderComposing) ? (
+        <aside className={`hidden w-full min-w-0 max-w-60 self-start lg:sticky lg:top-[max(1.25rem,env(safe-area-inset-top))] lg:row-start-2 lg:block ${reminders ? "lg:col-start-2" : "lg:col-start-3"}`}>
           <div className="space-y-3">
             <BalanceBar balance={balance} desktop />
             <MessageLookup desktop onCustomerUpdated={syncCustomer} />
           </div>
         </aside>
-      ) : <BalanceBar balance={balance} />}
+      ) : !reminders && !desktop ? <BalanceBar balance={balance} /> : null}
       <div
         className="pointer-events-none fixed inset-x-4 top-[max(1.25rem,calc(env(safe-area-inset-top)+0.5rem))] z-40 flex justify-center"
         role="status"
@@ -1195,94 +1220,5 @@ function HistoryList({
         );
       })}
     </section>
-  );
-}
-
-function CustomerCard({
-  customer,
-  note,
-  onUpdated,
-}: {
-  customer: Customer;
-  note?: string;
-  onUpdated: (customer: Customer) => void;
-}) {
-  const { pin, logout } = useSession();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(customer.name);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    setName(customer.name);
-  }, [customer.name]);
-
-  async function save() {
-    const trimmed = name.replace(/\s+/g, " ").trim();
-    if (trimmed.length < 1 || trimmed.length > 30) {
-      setError("Tên khách từ 1 đến 30 ký tự");
-      return;
-    }
-    setSaving(true);
-    setError("");
-    try {
-      const payload = await post<{ customer: Customer }>("/api/customers/name", {
-        pin,
-        phone: customer.phone,
-        name: trimmed,
-      });
-      onUpdated(payload.customer);
-      setEditing(false);
-    } catch (caught) {
-      const reason = caught as ApiError;
-      if (reason.code === "PIN") logout();
-      else setError(reason.message || "Không sửa được tên");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Card className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-10 shadow-md lg:top-[max(1.25rem,env(safe-area-inset-top))]">
-      <CardContent className="space-y-1 pt-4 pr-12">
-        {editing ? (
-          <div className="space-y-2">
-            <Input
-              aria-label="Tên khách"
-              maxLength={30}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void save();
-                }
-              }}
-            />
-            <Button className="w-full" size="sm" type="button" disabled={saving} onClick={save}>
-              {saving ? "Đang lưu..." : "Lưu tên"}
-            </Button>
-          </div>
-        ) : (
-          <p className="text-lg font-semibold">{customer.name}</p>
-        )}
-        <p className="text-sm">{customer.customerCode}</p>
-        <p className="text-sm text-muted-foreground">{displayPhone(customer.phone)}</p>
-        {note && !editing ? <p className="text-sm text-muted-foreground">{note}</p> : null}
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      </CardContent>
-      <button
-        type="button"
-        className="absolute right-2 top-2 flex size-9 items-center justify-center rounded-full bg-primary text-white"
-        aria-label={editing ? "Hủy sửa tên" : "Sửa tên khách"}
-        onClick={() => {
-          setError("");
-          setName(customer.name);
-          setEditing((value) => !value);
-        }}
-      >
-        {editing ? <span className="text-lg leading-none">×</span> : <Pencil className="size-4" />}
-      </button>
-    </Card>
   );
 }

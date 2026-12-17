@@ -27,6 +27,17 @@ async function readToken(supabase: SupabaseClient) {
   return (data as TokenRow | null) ?? null;
 }
 
+/** Reminder worker only: never reads the refresh token, bootstraps, or rotates OAuth credentials. */
+export async function readFreshZaloAccessToken(supabase: SupabaseClient): Promise<string | null> {
+  const { data, error } = await supabase.from("zalo_tokens")
+    .select("access_token, access_expires_at")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error || !data || typeof data.access_token !== "string" || !data.access_token.trim() ||
+      !(Date.parse(data.access_expires_at) - Date.now() > FRESH_MS)) return null;
+  return data.access_token;
+}
+
 async function bootstrap(supabase: SupabaseClient) {
   const accessToken = process.env.ZALO_ACCESS_TOKEN ?? "";
   const refreshToken = process.env.ZALO_REFRESH_TOKEN ?? "";

@@ -134,3 +134,7 @@ Sau khi đổi refresh token trên Zalo, xóa dòng trong `zalo_tokens` rồi c�
 | `supabase/schema.sql` | Bảng khách, mã KH, token, nhật ký, số dư |
 | `.cursor/rules/clinic-flow.mdc` | Rule luôn áp dụng để code sau không lệch luồng này |
 | `components/ui` | Button, Input, Label, Card. Chỉ thêm component shadcn khi một màn cần |
+
+## Nhắc lịch tái khám
+
+Xem [hướng dẫn migration, kiểm thử và cấu hình worker](docs/appointment-reminders.md). Worker mặc định không gửi Zalo.
