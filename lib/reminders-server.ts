@@ -80,9 +80,10 @@ export async function listReminders(body: Record<string, unknown>) {
   const read = (view: "pending" | "today" | "exceptions", query = "") => {
     if (view === "pending" && pendingDay) return supabase.rpc("list_pending_appointment_reminders_on_date", {
       p_start: pendingDay.start, p_end: pendingDay.end, p_query: query,
-    });
+    }).abortSignal(AbortSignal.timeout(5_000));
     const { start, end } = view === "today" && day ? day : current;
-    return supabase.rpc("list_appointment_reminders", { p_view: view, p_start: start, p_end: end, p_query: query });
+    return supabase.rpc("list_appointment_reminders", { p_view: view, p_start: start, p_end: end, p_query: query })
+      .abortSignal(AbortSignal.timeout(5_000));
   };
   const morning = body.view === "pending" && morningReminderPlanningEnabled() ? reminderMorningWindow(now.getTime()) : null;
   const [selected, exceptionRows, morningCounts] = await Promise.all([

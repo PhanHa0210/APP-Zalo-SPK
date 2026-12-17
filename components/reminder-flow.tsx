@@ -38,6 +38,11 @@ const MORNING_STOP_LABELS: Record<string, string> = {
 };
 
 const EXCEPTION_STATUS = new Set<Status>(["processing", "failed", "unknown"]);
+const LIST_TIMEOUT_MS = 9_000;
+const LIST_PENDING_POLL_MS = 15_000;
+const LIST_IDLE_POLL_MS = 30_000;
+const LIST_HISTORY_POLL_MS = 25_000;
+const LIST_RETRY_MS = [5_000, 15_000, 30_000, 60_000] as const;
 const DATE_TIME = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -137,61 +142,86 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
 
   useEffect(() => {
     if (screen !== "list") return;
-    const abort = new AbortController();
-    let fetching = false;
-    let reloadAfterFetch = false;
+    let stopped = false;
+    let scheduled: number | undefined;
+    let activeRequest: AbortController | null = null;
+    let lastStarted = 0;
+    let checkOnReturn = false;
+    let failures = 0;
+    let hasPending = true;
     let refreshDelivery = view === "today" && deliveryRefreshRequested.current;
     deliveryRefreshRequested.current = false;
     setLoadingList(true);
     setList(null);
     setCheckedAt(null);
     setListError("");
+
+    function schedule(delay: number) {
+      window.clearTimeout(scheduled);
+      if (!stopped && !document.hidden) scheduled = window.setTimeout(() => { void load(); }, delay);
+    }
+
     async function load() {
-      if (fetching || abort.signal.aborted) return;
-      fetching = true;
+      if (stopped || document.hidden || activeRequest) return;
+      const request = new AbortController();
+      activeRequest = request;
+      lastStarted = Date.now();
       const checkDelivery = refreshDelivery;
-      refreshDelivery = false;
+      refreshDelivery = false; // Passive polling never contacts Zalo or writes a status.
+      const timeout = window.setTimeout(() => request.abort(), LIST_TIMEOUT_MS);
       try {
         const result = await post<ReminderList>("/api/reminders/list", {
           pin, view, ...(view === "pending" ? { query: query.trim(), ...(pendingDate ? { date: pendingDate } : {}) }
             : { date: selectedHistory, ...(checkDelivery ? { refreshDelivery: true } : {}) }),
-        }, abort.signal);
-        if (!abort.signal.aborted) {
-          setList(result);
-          setCheckedAt(new Date().toISOString());
-          setListError("");
-        }
+        }, request.signal);
+        if (stopped || request.signal.aborted) return;
+        failures = 0;
+        hasPending = result.items.some((item) => item.status === "pending");
+        setList(result);
+        setCheckedAt(new Date().toISOString());
+        setListError("");
       } catch (error) {
-        if (abort.signal.aborted) return;
+        if (stopped) return;
+        failures++;
         const api = error as ApiError;
-        if (api.code === "PIN") logout();
-        else setListError(api.message || "Chưa tải được lịch nhắc.");
+        if (!request.signal.aborted && api.code === "PIN") logout();
+        else setListError(request.signal.aborted ? "Tải danh sách quá lâu. App sẽ thử lại." :
+          (api.message || "Chưa tải được lịch nhắc."));
       } finally {
-        fetching = false;
-        if (!abort.signal.aborted) {
+        window.clearTimeout(timeout);
+        activeRequest = null;
+        if (!stopped) {
           setLoadingList(false);
-          if (reloadAfterFetch && !document.hidden) {
-            reloadAfterFetch = false;
-            void load();
-          }
+          const delay = failures
+            ? LIST_RETRY_MS[Math.min(failures - 1, LIST_RETRY_MS.length - 1)]
+            : view === "today" ? LIST_HISTORY_POLL_MS : hasPending ? LIST_PENDING_POLL_MS : LIST_IDLE_POLL_MS;
+          const followUp = checkOnReturn && !document.hidden;
+          checkOnReturn = false;
+          schedule(followUp ? 0 : delay);
         }
       }
     }
     function recheckOnReturn() {
-      if (document.hidden || abort.signal.aborted) return;
-      if (fetching) reloadAfterFetch = true;
-      else void load();
+      if (stopped) return;
+      if (document.hidden) { window.clearTimeout(scheduled); return; }
+      if (activeRequest) {
+        // Opening the tab may emit both focus and visibilitychange; coalesce duplicate events.
+        if (Date.now() - lastStarted > 500) checkOnReturn = true;
+      } else schedule(0);
     }
-    const delay = window.setTimeout(load, view === "pending" && query ? 220 : 0);
-    const poll = window.setInterval(() => { if (!document.hidden) void load(); }, 25_000);
+    schedule(view === "pending" && query ? 220 : 0);
     document.addEventListener("visibilitychange", recheckOnReturn);
     window.addEventListener("focus", recheckOnReturn);
+    window.addEventListener("online", recheckOnReturn);
+    window.addEventListener("pageshow", recheckOnReturn);
     return () => {
-      abort.abort();
-      window.clearTimeout(delay);
-      window.clearInterval(poll);
+      stopped = true;
+      activeRequest?.abort();
+      window.clearTimeout(scheduled);
       document.removeEventListener("visibilitychange", recheckOnReturn);
       window.removeEventListener("focus", recheckOnReturn);
+      window.removeEventListener("online", recheckOnReturn);
+      window.removeEventListener("pageshow", recheckOnReturn);
     };
   }, [pin, logout, view, query, screen, refresh, selectedHistory, pendingDate]);
 

@@ -16,7 +16,7 @@
   --control-outline: color-mix(in srgb, var(--foreground) 42%, var(--card));
   --input: var(--panel-border);
   --brand-ink: color-mix(in srgb, var(--brand) 31%, var(--foreground));
-  --money-ink: color-mix(in srgb, var(--brand) 68%, var(--foreground));
+
   --ring: color-mix(in srgb, var(--brand) 54%, var(--foreground));
   --brand-soft: color-mix(in srgb, var(--brand) 13%, var(--card));
   --brand-hover: color-mix(in srgb, var(--brand) 20%, var(--card));
@@ -63,7 +63,7 @@
   --color-card: var(--card);
   --color-card-foreground: var(--foreground);
   --color-primary: var(--brand);
-  --color-money: var(--money-ink);
+  --color-money: var(--success-ink);
   --color-primary-foreground: var(--on-brand);
   --color-brand-soft: var(--brand-soft);
   --color-brand-hover: var(--brand-hover);
