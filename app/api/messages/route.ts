@@ -1,6 +1,7 @@
 import { findCustomer, toCustomer } from "@/lib/customers";
 import { jsonError, readJson } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
+import { formatReminderNoticeDate, REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
 import { getSupabase } from "@/lib/supabase";
 import { getTemplate, previewConsultation } from "@/lib/templates";
 import { assertPin } from "@/lib/validators";
@@ -9,8 +10,10 @@ import { getMessageStatuses, type DeliveryCheck } from "@/lib/zalo";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const HISTORY_LIMIT = 20;
 type MessageRow = {
   id: string;
+  phone: string;
   template_id: string;
   msg_id: string | null;
   status: "sent" | "failed";
@@ -20,6 +23,16 @@ type MessageRow = {
   consultation_type?: string | null;
   customers?: { name: string; customer_code: string } | { name: string; customer_code: string }[] | null;
 };
+
+type SentReminder = {
+  id: string;
+  customer_id: string;
+  visit_date: string;
+  sent_at: string;
+  msg_id: string;
+  status: "accepted" | "delivered";
+};
+type Entry = { source: "message"; row: MessageRow; time: number } | { source: "reminder"; row: SentReminder; time: number };
 
 const STATUS_LABEL: Record<DeliveryCheck["state"] | "failed", string> = {
   delivered: "Đã tới máy khách",
@@ -72,39 +85,86 @@ export async function POST(request: Request) {
     assertPin(body.pin);
     const phone = requirePhone(body.phone);
     const supabase = getSupabase();
-    const customer = await findCustomer(supabase, phone);
-    const detailed = await supabase
-      .from("messages")
-      .select(
-        "id, template_id, msg_id, status, error_message, created_at, notice_date, consultation_type, customers(name, customer_code)",
-      )
-      .eq("phone", phone)
-      .order("created_at", { ascending: false })
-      .limit(20);
+    const found = await findCustomer(supabase, phone);
+    const customer = found?.phone === phone ? found : null;
+    const normalHistory = supabase.from("messages")
+      .select("id, phone, template_id, msg_id, status, error_message, created_at, notice_date, consultation_type, customers(name, customer_code)")
+      .eq("phone", phone).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(HISTORY_LIMIT);
+    const reminderHistory = customer ? supabase.from("appointment_reminders")
+      // Only accounted-for sends, never queued, canceled, failed-before-send or ambiguous attempts.
+      .select("id, customer_id, visit_date, sent_at, status, msg_id")
+      .eq("customer_id", customer.id).in("status", ["accepted", "delivered"])
+      .not("sent_at", "is", null).not("msg_id", "is", null)
+      .order("sent_at", { ascending: false }).order("id", { ascending: false }).limit(HISTORY_LIMIT)
+      .abortSignal(AbortSignal.timeout(3_000)) : null;
+    const [detailed, reminders] = await Promise.all([normalHistory, reminderHistory]);
     const fallback = detailed.error
-      ? await supabase
-          .from("messages")
-          .select("id, template_id, msg_id, status, error_message, created_at, customers(name, customer_code)")
-          .eq("phone", phone)
-          .order("created_at", { ascending: false })
-          .limit(20)
+      ? await supabase.from("messages")
+          .select("id, phone, template_id, msg_id, status, error_message, created_at, customers(name, customer_code)")
+          .eq("phone", phone).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(HISTORY_LIMIT)
       : null;
-    const data = detailed.error ? fallback?.data : detailed.data;
-    const error = detailed.error ? fallback?.error : null;
-    if (error) {
+    const ordinary = detailed.error ? fallback : detailed;
+    if (!ordinary || ordinary.error) {
       return Response.json(
         { ok: false, error: "Không đọc được tin đã gửi", code: "UNKNOWN" },
         { status: 502 },
       );
     }
 
-    const rows = (data ?? []) as MessageRow[];
-    const checks = await getMessageStatuses(rows.map((row) => ({
+    const verifiedReminders = ((reminders?.data ?? []) as SentReminder[]).filter((row) =>
+      row.customer_id === customer?.id && (row.status === "accepted" || row.status === "delivered") &&
+      typeof row.msg_id === "string" && Boolean(row.msg_id.trim()) && Number.isFinite(Date.parse(row.sent_at)));
+    const reminderIds = new Set(verifiedReminders.map((row) => row.msg_id.trim()));
+    const entries: Entry[] = [
+      ...verifiedReminders.map((row) => ({ source: "reminder" as const, row, time: Date.parse(row.sent_at) })),
+      ...((ordinary.data ?? []) as MessageRow[])
+        .filter((row) => row.phone === phone && (!row.msg_id || !reminderIds.has(row.msg_id.trim())))
+        .map((row) => ({ source: "message" as const, row, time: Date.parse(row.created_at) || 0 })),
+    ];
+    entries.sort((a, b) => b.time - a.time || b.row.id.localeCompare(a.row.id));
+    const seen = new Set<string>();
+    const recent = entries.filter(({ row }) => {
+      const key = row.msg_id?.trim();
+      if (!key) return true;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, HISTORY_LIMIT);
+    const checks = await getMessageStatuses(recent.map((entry) => ({
       phone,
-      msgId: row.status === "sent" ? row.msg_id : null,
+      msgId: entry.source === "message" && entry.row.status === "sent" ? entry.row.msg_id : null,
     })));
 
-    const messages = rows.map((row, index) => {
+    const messages = recent.map((entry, index) => {
+      if (entry.source === "reminder") {
+        const { row } = entry;
+        const sent = sentClock(row.sent_at);
+        const state = row.status === "delivered" ? "delivered" : "pending";
+        const currentCustomer = customer ? toCustomer(customer) : null;
+        const canPreview = Boolean(currentCustomer?.name && currentCustomer.customerCode && /^20\d{2}-\d{2}-\d{2}$/.test(row.visit_date));
+        return {
+          id: "reminder:" + row.id,
+          templateId: REMINDER_TEMPLATE_ID,
+          templateTitle: "Nhắc lịch tái khám",
+          sentAt: sent ? `${sent.time} ${sent.date}` : null,
+          sentDate: sent?.date ?? null,
+          sentTime: sent?.time ?? null,
+          msgId: null, // No provider ID is needed in the browser.
+          state,
+          statusLabel: STATUS_LABEL[state],
+          // Stored reminder delivery timestamp is the check time, not the handset's arrival time.
+          deliveryAt: null,
+          errorMessage: null,
+          canPreview,
+          preview: canPreview && currentCustomer ? {
+            reminder: true,
+            customerName: currentCustomer.name,
+            customerCode: currentCustomer.customerCode,
+            noticeDate: formatReminderNoticeDate(row.visit_date),
+          } : null,
+        };
+      }
+      const { row } = entry;
       const template = getTemplate(row.template_id);
       const templateTitle = template?.title ?? "Mẫu tin";
       const sent = sentClock(row.created_at);
@@ -150,7 +210,8 @@ export async function POST(request: Request) {
       ok: true,
       customer: customer ? toCustomer(customer) : null,
       messages,
-    });
+      ...(reminders?.error ? { reminderHistoryWarning: "Chưa tra được tin nhắc tái khám; vẫn hiển thị tin gửi thường." } : {}),
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return jsonError(error);
   }

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
+import { REMINDER_DOCTOR_CHANNEL } from "@/lib/reminder-date";
 import { cn } from "@/lib/utils";
 import { isLabTemplate, templateData, type PreviewValues, type Template } from "@/lib/templates";
 
@@ -54,6 +55,23 @@ export function MessagePreview({
       showOaLink
     />
   );
+}
+
+export function ReminderMessagePreview({
+  customerName, customerCode, noticeDate, consultationType = "lịch tái khám", doctorChannel = REMINDER_DOCTOR_CHANNEL, className,
+}: {
+  customerName: string; customerCode: string; noticeDate: string; consultationType?: string; doctorChannel?: string; className?: string;
+}) {
+  return <ZaloMessageCard className={className} label="Nội dung mẫu Zalo 681359"
+    paragraphs={<>
+      <p><strong>Xin chào {customerName},</strong></p>
+      <p>Phòng khám xin nhắc quý khách về <strong>{consultationType}</strong> được ghi nhận trong lần khám trước.</p>
+    </>}
+    rows={[
+      { label: "Mã khách hàng", value: customerCode },
+      { label: "Ngày tái khám dự kiến", value: noticeDate },
+    ]}
+    closing={<>Quý khách vui lòng kiểm tra lịch làm việc của bác sĩ <strong>{doctorChannel}</strong> trước khi đến khám.</>} />;
 }
 
 /** Shared message furniture. Templates remain separate; only show an OA link if that template has one. */

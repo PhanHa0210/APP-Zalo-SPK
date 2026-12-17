@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CustomerCard, type Customer } from "@/components/customer-card";
-import { ZaloMessageCard } from "@/components/message-preview";
+import { ReminderMessagePreview } from "@/components/message-preview";
 import { ReminderSendNowDialog } from "@/components/reminder-send-now-dialog";
 import { ChevronLeft, Clock3, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { post, type ApiError } from "@/components/api";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { VietnameseDateInput } from "@/components/ui/vietnamese-date-input";
-import { LEGACY_REMINDER_HOUR, REMINDER_DOCTOR_CHANNEL, calculateReminder, formatReminderNoticeDate, isReminderAtHour, morningReminderPlanningEnabled, todayVietnam } from "@/lib/reminder-date";
+import { LEGACY_REMINDER_HOUR, calculateReminder, formatReminderNoticeDate, isReminderAtHour, morningReminderPlanningEnabled, todayVietnam } from "@/lib/reminder-date";
 import { displayPhone, normalizePhone } from "@/lib/phone";
 
 type View = "pending" | "today";
@@ -629,19 +629,8 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
           <div className="mx-auto flex w-full max-w-[340px] flex-wrap items-center justify-between gap-1.5 rounded-xl border border-pink-200 bg-pink-50 px-3 py-2 text-sm text-[#8c2c50]">
             <span className="inline-flex items-center gap-1"><Clock3 className="size-4" aria-hidden="true" /> Zalo dự kiến gửi</span><strong>{sendText(previewSendAt)}</strong>
           </div>
-          <ZaloMessageCard
-            className="mx-auto"
-            label="Nội dung mẫu Zalo 681359"
-            paragraphs={<>
-              <p><strong>Xin chào {customer.name},</strong></p>
-              <p>Phòng khám xin nhắc quý khách về <strong>lịch tái khám</strong> được ghi nhận trong lần khám trước.</p>
-            </>}
-            rows={[
-              { label: "Mã khách hàng", value: customer.customerCode },
-              { label: "Ngày tái khám dự kiến", value: formatReminderNoticeDate(previewDate) },
-            ]}
-            closing={<>Quý khách vui lòng kiểm tra lịch làm việc của bác sĩ <strong>{REMINDER_DOCTOR_CHANNEL}</strong> trước khi đến khám.</>}
-          />
+          <ReminderMessagePreview className="mx-auto" customerName={customer.name} customerCode={customer.customerCode}
+            noticeDate={formatReminderNoticeDate(previewDate)} />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
             <p className="text-xs text-muted-foreground">Chỉ lưu lịch nhắc, không gửi tin ngay.</p>
             <Button type="button" size="sm" disabled={busy} onClick={save}>{busy ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Lưu lịch nhắc"}</Button>

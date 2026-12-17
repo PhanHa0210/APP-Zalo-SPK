@@ -6,7 +6,7 @@ import { post, type ApiError } from "@/components/api";
 import { ClinicHeader } from "@/components/clinic-header";
 import { DailyMessageList } from "@/components/daily-messages";
 import { CustomerCard, type Customer } from "@/components/customer-card";
-import { MessagePreview } from "@/components/message-preview";
+import { MessagePreview, ReminderMessagePreview } from "@/components/message-preview";
 import { ReminderFlow } from "@/components/reminder-flow";
 import { MESSAGE_STATUS, type MessageState } from "@/components/message-status";
 import { useSession } from "@/components/pin-gate";
@@ -15,6 +15,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { todayInputValue, toNoticeDate } from "@/lib/date";
+import { REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
 import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, isRulesLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
@@ -56,6 +57,7 @@ type HistoryItem = {
     consultationType?: string;
     guidanceTopic?: string;
     labLines?: string[];
+    reminder?: true;
   } | null;
 };
 
@@ -502,7 +504,8 @@ export function SendFlow() {
             note={existed ? "Hồ sơ đã có." : "Đã lưu hồ sơ và cấp mã KH."}
             onUpdated={setCustomer}
           />
-          <Button type="button" variant="ghost" size="sm" className="w-full border border-border bg-card" onClick={() => openReminders(customer)}>
+          <Button type="button" size="sm" className="w-full bg-[#c02e64] text-white hover:bg-[#a82354]
+            focus-visible:ring-[#994165] focus-visible:ring-offset-2" onClick={() => openReminders(customer)}>
             <CalendarDays className="size-4" aria-hidden="true" /> Nhắc tái khám
           </Button>
           <section aria-labelledby="send-template-heading" className="space-y-2.5">
@@ -1003,6 +1006,7 @@ function MessageLookup({ desktop = false, onBack, onCustomerUpdated }: {
   const [formError, setFormError] = useState("");
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [historyWarning, setHistoryWarning] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -1023,11 +1027,13 @@ function MessageLookup({ desktop = false, onBack, onCustomerUpdated }: {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    post<{ messages: HistoryItem[]; customer: Customer | null }>(
+    setHistoryWarning("");
+    post<{ messages: HistoryItem[]; customer: Customer | null; reminderHistoryWarning?: string }>(
       "/api/messages", { pin, phone: searchedPhone }, controller.signal,
     ).then((payload) => {
       if (controller.signal.aborted) return;
       setHistory(payload.messages);
+      setHistoryWarning(payload.reminderHistoryWarning ?? "");
       setCustomer(payload.customer);
     }).catch((caught: ApiError) => {
       if (controller.signal.aborted) return;
@@ -1093,6 +1099,7 @@ function MessageLookup({ desktop = false, onBack, onCustomerUpdated }: {
         items={history}
         loading={loading}
         error={error}
+        warning={historyWarning}
         onRefresh={() => setRevision((value) => value + 1)}
       />
     </div>
@@ -1150,19 +1157,21 @@ function HistoryList({
   items,
   loading,
   error,
+  warning,
   onRefresh,
 }: {
   phone: string;
   items: HistoryItem[];
   loading: boolean;
   error: string;
+  warning: string;
   onRefresh: () => void;
 }) {
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold">
-          {loading && items.length === 0 ? "Đang hỏi Zalo..." : items.length ? `${items.length} tin` : "Chưa có tin"}
+          {loading && items.length === 0 ? "Đang hỏi Zalo..." : items.length ? `${items.length} tin` : warning ? "Chưa đủ kết quả" : "Chưa có tin"}
         </h3>
         <Button
           type="button"
@@ -1175,7 +1184,8 @@ function HistoryList({
         </Button>
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {!loading && !error && items.length === 0 ? (
+      {warning ? <p className="text-sm text-muted-foreground" role="status">{warning}</p> : null}
+      {!loading && !error && !warning && items.length === 0 ? (
         <p className="text-sm text-muted-foreground">Chưa gửi tin nào cho số này.</p>
       ) : null}
       {items.map((item) => {
@@ -1213,9 +1223,11 @@ function HistoryList({
                 <p className="text-sm text-muted-foreground">{status.note}</p>
               ) : null}
               {item.errorMessage ? <p className="text-sm text-destructive">{item.errorMessage}</p> : null}
-              {item.canPreview && template && item.preview ? (
+              {item.canPreview && item.preview && (template || (item.templateId === REMINDER_TEMPLATE_ID && item.preview.reminder)) ? (
                 <div className="flex justify-center pt-1">
-                  <MessagePreview template={template} values={item.preview} />
+                  {template ? <MessagePreview template={template} values={item.preview} /> :
+                    <ReminderMessagePreview customerName={item.preview.customerName}
+                      customerCode={item.preview.customerCode} noticeDate={item.preview.noticeDate} />}
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">Lần gửi này chưa lưu đủ nội dung để xem lại.</p>
