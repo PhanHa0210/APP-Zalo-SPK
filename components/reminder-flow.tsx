@@ -66,7 +66,7 @@ function offsetDate(days: string, now = new Date()) {
 function statusInfo(status: Status) {
   switch (status) {
     case "delivered": return MESSAGE_STATUS.delivered;
-    case "accepted": return MESSAGE_STATUS.pending;
+    case "accepted": return { ...MESSAGE_STATUS.pending, label: "Zalo đã tiếp nhận" };
     case "processing": return { label: "Đang xử lý", chip: MESSAGE_STATUS.unknown.chip };
     case "failed": return MESSAGE_STATUS.failed;
     case "unknown": return { label: "Chưa rõ đã gửi", chip: MESSAGE_STATUS.unknown.chip };
@@ -98,6 +98,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   const [view, setView] = useState<View>("today");
   const [pendingDate, setPendingDate] = useState("");
   const [sendItem, setSendItem] = useState<Reminder | null>(null);
+  const [confirmedSent, setConfirmedSent] = useState<ReadonlySet<string>>(() => new Set());
   const [sendNotice, setSendNotice] = useState<{ state: "accepted" | "unknown" | "failed"; message: string } | null>(null);
   const [historyDate, setHistoryDate] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -138,6 +139,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     if (screen !== "list") return;
     const abort = new AbortController();
     let fetching = false;
+    let reloadAfterFetch = false;
     let refreshDelivery = view === "today" && deliveryRefreshRequested.current;
     deliveryRefreshRequested.current = false;
     setLoadingList(true);
@@ -166,15 +168,30 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         else setListError(api.message || "Chưa tải được lịch nhắc.");
       } finally {
         fetching = false;
-        if (!abort.signal.aborted) setLoadingList(false);
+        if (!abort.signal.aborted) {
+          setLoadingList(false);
+          if (reloadAfterFetch && !document.hidden) {
+            reloadAfterFetch = false;
+            void load();
+          }
+        }
       }
+    }
+    function recheckOnReturn() {
+      if (document.hidden || abort.signal.aborted) return;
+      if (fetching) reloadAfterFetch = true;
+      else void load();
     }
     const delay = window.setTimeout(load, view === "pending" && query ? 220 : 0);
     const poll = window.setInterval(() => { if (!document.hidden) void load(); }, 25_000);
+    document.addEventListener("visibilitychange", recheckOnReturn);
+    window.addEventListener("focus", recheckOnReturn);
     return () => {
       abort.abort();
       window.clearTimeout(delay);
       window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", recheckOnReturn);
+      window.removeEventListener("focus", recheckOnReturn);
     };
   }, [pin, logout, view, query, screen, refresh, selectedHistory, pendingDate]);
 
@@ -364,7 +381,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   }
 
   const exceptions = list?.exceptions?.filter((item) => EXCEPTION_STATUS.has(item.status) || Boolean(item.errorMessage)) ?? [];
-  const listRows = list?.items ?? [];
+  const listRows = (list?.items ?? []).filter((item) => view !== "pending" || !confirmedSent.has(item.id));
   const morning = view === "pending" ? list?.morningQueue : undefined;
   const morningStop = morning?.reason && Object.hasOwn(MORNING_STOP_LABELS, morning.reason)
     ? MORNING_STOP_LABELS[morning.reason] : null;
@@ -533,7 +550,16 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       ) : null}
       {sendItem ? <ReminderSendNowDialog key={sendItem.id + ":" + sendItem.version} id={sendItem.id} version={sendItem.version}
         pin={pin} onLogout={logout} onClose={() => setSendItem(null)}
-        onOutcome={(result) => { setSendItem(null); setSendNotice(result); setRefresh((v) => v + 1); }} /> : null}
+        onOutcome={(result) => {
+          // Only a persisted provider acknowledgement for this exact reminder wins over a stale queue response.
+          if (result.state === "accepted") {
+            const id = sendItem.id;
+            setConfirmedSent((items) => new Set([...items, id].slice(-200)));
+          }
+          setSendItem(null);
+          setSendNotice(result);
+          setRefresh((v) => v + 1);
+        }} /> : null}
       <dialog ref={cancelDialog} aria-labelledby="cancel-reminder-title" aria-describedby="cancel-reminder-detail"
         className="m-auto w-[min(27rem,calc(100%_-_2rem))] rounded-2xl border border-border bg-card p-5 shadow-2xl backdrop:bg-black/30"
         onClose={() => setCancelItem(null)} onCancel={(event) => { if (busy) event.preventDefault(); }}>
