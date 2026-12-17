@@ -2,6 +2,7 @@ const DAY_MS = 86_400_000;
 const VN_MS = 7 * 3_600_000;
 const DAYS = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
 export const REMINDER_TEMPLATE_ID = "681359";
+export const REMINDER_DOCTOR_CHANNEL = "trên Fanpage";
 
 export function todayVietnam(now = new Date()) {
   return new Date(now.getTime() + VN_MS).toISOString().slice(0, 10);
@@ -44,7 +45,7 @@ export function reminderTemplateData(customerName: string, customerCode: string,
     customer_code: customerCode,
     notice_date: formatReminderNoticeDate(visitDate),
     consultation_type_num1: "lịch tái khám",
-    Doctor_Name: "Fanpage",
+    Doctor_Name: REMINDER_DOCTOR_CHANNEL,
   };
 }
 

@@ -1,5 +1,7 @@
 # Nhắc lịch tái khám (mẫu Zalo 681359)
 
+Mẫu 681359 dùng tham số `Doctor_Name` chính xác là **trên Fanpage**, giống nhau ở xem trước và lúc gửi.
+
 Thay đổi này thêm một bảng và các API mới; không thay logic Gửi tin hoặc cron làm mới token đang dùng. Nhắc lịch chỉ giữ ngày ghi trong tin, không chỉnh lịch khám tại hệ thống phòng khám.
 
 - Hẹn sau **1–2 ngày** → nhắc trước **1 ngày**; sau **3–5 ngày** → trước **2 ngày**; từ **6 ngày** → trước **3 ngày**. Tất cả dùng lịch Việt Nam **20:00, Asia/Ho_Chi_Minh**. Chặn giờ gửi đã qua (kể cả đúng 20:00). Sửa ngày thì tính lại từ ngày thao tác; không sửa nếu ngày không đổi.

@@ -36,7 +36,7 @@ test("Vietnam daily report bounds and year turnover", () => {
 test("approved template literal keys, fixed values and weekday", () => {
   assert.deepEqual(reminderTemplateData("Nguyễn An","KH00125","2026-12-28"), {
     customer_name:"Nguyễn An", customer_code:"KH00125", notice_date:"Thứ 2 (28/12/2026)",
-    consultation_type_num1:"lịch tái khám", Doctor_Name:"Fanpage",
+    consultation_type_num1:"lịch tái khám", Doctor_Name:"trên Fanpage",
   });
   assert.equal(formatReminderNoticeDate("2026-12-27"), "Chủ nhật (27/12/2026)");
 });
@@ -54,4 +54,10 @@ test("historical and default report dates use Vietnam midnight and don't admit f
   for (const malformed of [null, false, 20261231, [], "2026-2-03", "2026-02-29", "2027-01-03", "2026-12-31 ", "2026-12-31T00:00:00Z"]) {
     assert.equal(reminderSentDay(malformed, now), null);
   }
+});
+
+test("681359 uses the exact channel string without a repeated prefix", () => {
+  const field = reminderTemplateData("Hồ sơ giả", "TEST", "2026-12-23").Doctor_Name;
+  assert.equal(field, "trên Fanpage");
+  assert.ok(field.length <= 30);
 });

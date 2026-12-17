@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { VietnameseDateInput } from "@/components/ui/vietnamese-date-input";
-import { calculateReminder, formatReminderNoticeDate, todayVietnam } from "@/lib/reminder-date";
+import { REMINDER_DOCTOR_CHANNEL, calculateReminder, formatReminderNoticeDate, todayVietnam } from "@/lib/reminder-date";
 import { displayPhone, normalizePhone } from "@/lib/phone";
 
 type View = "pending" | "today";
@@ -520,7 +520,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
               { label: "Mã khách hàng", value: customer.customerCode },
               { label: "Ngày tái khám dự kiến", value: formatReminderNoticeDate(previewDate) },
             ]}
-            closing={<>Quý khách vui lòng kiểm tra lịch làm việc của bác sĩ <strong>Fanpage</strong> trước khi đến khám.</>}
+            closing={<>Quý khách vui lòng kiểm tra lịch làm việc của bác sĩ <strong>{REMINDER_DOCTOR_CHANNEL}</strong> trước khi đến khám.</>}
           />
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
             <p className="text-xs text-muted-foreground">Chỉ lưu lịch nhắc, không gửi tin ngay.</p>
