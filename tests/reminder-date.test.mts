@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { LEGACY_REMINDER_HOUR, calculateReminder, formatReminderNoticeDate, morningReminderPlanningEnabled, reminderTemplateData, reminderSentDay, todayVietnam, vietnamTodayBounds } from "../lib/reminder-date.ts";
 
 const now = new Date("2026-12-23T19:59:59+07:00");
-test("1–2 / 3–5 / 6+ day boundaries, always at 20:00 Vietnam", () => {
-  for (const [day, lead, send] of [[24,1,23], [25,1,24], [26,2,24], [28,2,26], [29,3,26], [30,3,27]]) {
+test("lead-day policy is shared by the legacy 20:00 fallback", () => {
+  for (const [day, lead, send] of [[24,1,23], [25,2,23], [26,2,24], [27,2,25], [28,3,25], [29,3,26], [30,4,26], [31,4,27]]) {
     const date = "2026-12-" + day;
     const result = calculateReminder(date, now, LEGACY_REMINDER_HOUR);
     assert.ok(result.ok, date);
@@ -18,9 +18,11 @@ test("reject past/invalid dates and same-day cutoff inclusively", () => {
     assert.equal(calculateReminder(value, now, LEGACY_REMINDER_HOUR).ok, false, value);
   }
   for (const value of ["2026-12-23T20:00:00+07:00", "2026-12-23T23:59:59+07:00"]) {
-    assert.equal(calculateReminder("2026-12-24", new Date(value), LEGACY_REMINDER_HOUR).ok, false);
+    for (const visit of ["2026-12-24", "2026-12-25"]) {
+      assert.equal(calculateReminder(visit, new Date(value), LEGACY_REMINDER_HOUR).ok, false, visit);
+    }
   }
-  assert.equal(calculateReminder("2026-12-25", new Date("2026-12-23T20:45:00+07:00"), LEGACY_REMINDER_HOUR).ok, true);
+  assert.equal(calculateReminder("2026-12-26", new Date("2026-12-23T20:45:00+07:00"), LEGACY_REMINDER_HOUR).ok, true);
   assert.equal(calculateReminder("2028-02-29", new Date("2028-02-26T10:00:00+07:00"), LEGACY_REMINDER_HOUR).ok, true);
 });
 

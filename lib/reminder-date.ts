@@ -57,7 +57,8 @@ export function calculateReminder(
   if (daysUntilVisit < 1 || daysUntilVisit > 365) {
     return { ok: false as const, message: "Chọn ngày tái khám từ ngày mai đến 365 ngày tới." };
   }
-  const leadDays = daysUntilVisit <= 2 ? 1 : daysUntilVisit <= 5 ? 2 : 3;
+  // For a next-day visit, two days' notice is already in the past.
+  const leadDays = daysUntilVisit === 1 ? 1 : daysUntilVisit <= 4 ? 2 : daysUntilVisit <= 6 ? 3 : 4;
   const sendDay = new Date(target - leadDays * DAY_MS).toISOString().slice(0, 10);
   const scheduled = reminderSendAtForDay(sendDay, hour);
   if (scheduled === null) return { ok: false as const, message: "Không tính được ngày gửi nhắc." };
