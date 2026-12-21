@@ -76,7 +76,7 @@ function statusInfo(status: Status, deliveryCheck?: Reminder["deliveryCheck"]) {
     case "accepted":
       if (deliveryCheck === "pending") return MESSAGE_STATUS.pending;
       if (deliveryCheck === "unknown") return { ...MESSAGE_STATUS.unknown, note: "Tin đã có mã tiếp nhận. Chưa xác nhận tới máy." };
-      return { ...MESSAGE_STATUS.pending, label: "Zalo đã tiếp nhận", note: "Chưa có xác nhận giao tới máy." };
+      return { ...MESSAGE_STATUS.pending, note: "Chưa có xác nhận giao tới máy." };
     case "processing": return { label: "Đang xử lý", chip: MESSAGE_STATUS.unknown.chip };
     case "failed": return MESSAGE_STATUS.failed;
     case "unknown": return { label: "Chưa rõ đã gửi", chip: MESSAGE_STATUS.unknown.chip };
