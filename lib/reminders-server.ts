@@ -1,4 +1,4 @@
-import { refreshReminderDeliveries } from "@/lib/reminder-delivery-server";
+import { logReminderDeliveryPreflight, refreshReminderDeliveries } from "@/lib/reminder-delivery-server";
 import { findCustomer, toCustomer } from "@/lib/customers";
 import { AppError, readJson } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
@@ -100,10 +100,18 @@ export async function listReminders(body: Record<string, unknown>) {
     throw new AppError("Không đọc được danh sách lịch nhắc", "UNKNOWN", 502);
   }
   const rows = (selected.data ?? []) as ReminderRow[];
-  const needsDeliveryCheck = body.refreshDelivery === true || (day?.isToday && body.checkDelivery === true);
-  if (day && needsDeliveryCheck && process.env.VERCEL_ENV === "production") {
-    const observations = await refreshReminderDeliveries(supabase,
-      rows.slice(0, 200).filter(row => row.status === "accepted").map(row => row.id));
+  const manualDeliveryCheck = day && body.refreshDelivery === true;
+  const needsDeliveryCheck = manualDeliveryCheck || (day?.isToday && body.checkDelivery === true);
+  const host = process.env.VERCEL_ENV;
+  if (manualDeliveryCheck && host !== "production") {
+    logReminderDeliveryPreflight("environment_blocked", {
+      environment: !host ? "missing" : host === "preview" || host === "development" ? host : "other",
+    });
+  }
+  if (day && needsDeliveryCheck && host === "production") {
+    const ids = rows.slice(0, 200).filter(row => row.status === "accepted").map(row => row.id);
+    if (manualDeliveryCheck) logReminderDeliveryPreflight("requested", { candidates: ids.length, rowId: ids[0] });
+    const observations = await refreshReminderDeliveries(supabase, ids, !!manualDeliveryCheck);
     for (const row of rows) {
       const check = observations.get(row.id);
       if (check?.state === "delivered") {

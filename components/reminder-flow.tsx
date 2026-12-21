@@ -40,6 +40,7 @@ const MORNING_STOP_LABELS: Record<string, string> = {
 
 const EXCEPTION_STATUS = new Set<Status>(["processing", "failed", "unknown"]);
 const LIST_TIMEOUT_MS = 12_000;
+const LIST_DELIVERY_TIMEOUT_MS = 27_000; // List query plus the bounded server-side Zalo status check.
 const LIST_PENDING_POLL_MS = 15_000;
 const LIST_IDLE_POLL_MS = 30_000;
 const LIST_HISTORY_POLL_MS = 30_000;
@@ -180,7 +181,8 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       const operatorCheck = refreshDelivery;
       const automaticCheck = view === "today" && isToday;
       refreshDelivery = false;
-      const timeout = window.setTimeout(() => request.abort(), LIST_TIMEOUT_MS);
+      const timeout = window.setTimeout(() => request.abort(),
+        operatorCheck || automaticCheck ? LIST_DELIVERY_TIMEOUT_MS : LIST_TIMEOUT_MS);
       try {
         const result = await post<ReminderList>("/api/reminders/list", {
           pin, view, ...(view === "pending" ? { query: query.trim(), ...(pendingDate ? { date: pendingDate } : {}) }

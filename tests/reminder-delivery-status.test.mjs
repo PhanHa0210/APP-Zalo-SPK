@@ -37,9 +37,10 @@ test("retried status checks are bounded and an unchecked receipt can recover", (
 });
 
 const mockBindings = moduleUrl(`
-export function readFreshZaloAccessToken(db) { return db.readToken(); }
-export function getMessageStatus(token, msgId, phone) {
-  return globalThis.__inquireTest(token, msgId, phone);
+export const ZALO_STATUS_TIMEOUT_MS = 10_000;
+export function readFreshZaloAccessToken(db, signal, observe) { return db.readToken(signal, observe); }
+export function getMessageStatus(...args) {
+  return globalThis.__inquireTest(...args);
 }
 `);
 const source = await readFile(new URL("../lib/reminder-delivery-server.ts", import.meta.url), "utf8");
@@ -119,4 +120,107 @@ test("visible refresh limits provider inquiries even with a larger list", async 
   globalThis.__inquireTest = async () => { calls++; return { state: "pending" }; };
   await service.refreshReminderDeliveries(memoryDb(rows), rows.map(row => row.id));
   assert.equal(calls, 6);
+});
+
+test("slow provider confirmation uses the normal status budget; telemetry contains no receipt details", async () => {
+  const row = fixture("zalo-secret-receipt");
+  const caps = [], logs = [];
+  const timeout = AbortSignal.timeout, info = console.info;
+  AbortSignal.timeout = ms => { caps.push(ms); return timeout(ms); };
+  console.info = (...args) => { logs.push(args.join(" ")); };
+  globalThis.__inquireTest = async (token, msgId, phone, signal, strict, observe) => {
+    assert.equal(strict, true);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 3_600);
+      signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      }, { once: true });
+    });
+    observe({ outcome: "response", httpStatus: 200, providerError: 0, deliveryStatus: 1,
+      token, msgId, phone, raw: "fixture raw provider body" });
+    return { state: "delivered" };
+  };
+  try {
+    const report = await service.refreshReminderDeliveries(memoryDb([row]), [row.id]);
+    assert.equal(report.get(row.id).state, "delivered");
+    assert.equal(row.status, "delivered");
+    assert.deepEqual([...new Set(caps)].sort((a, b) => a - b), [2_000, 10_000, 20_000]);
+    assert.equal(logs.length, 1);
+    const event = JSON.parse(logs[0]);
+    assert.equal(event.event, "reminder.delivery_check");
+    assert.match(event.trace, /^[0-9a-f]{12}$/);
+    assert.equal(event.deliveryStatus, 1);
+    assert.equal(event.httpStatus, 200);
+    assert.equal(event.providerError, 0);
+    assert.equal(event.persisted, true);
+    assert.ok(event.elapsedMs >= 3_500);
+    for (const key of ["token", "msgId", "phone", "raw"]) assert.equal(Object.hasOwn(event, key), false);
+    for (const value of ["synthetic-only", row.msg_id, row.id, row.customers.phone, "fixture raw provider body"]) {
+      assert.equal(logs[0].includes(value), false);
+    }
+  } finally {
+    AbortSignal.timeout = timeout;
+    console.info = info;
+  }
+});
+
+test("overdue accepted row stays unchanged if preclaim token is stale or PostgREST fails", async () => {
+  const row = fixture("test-receipt-desktop");
+  const version = row.version;
+  row.next_delivery_check_at = new Date(Date.now() - 283_000).toISOString();
+  const before = row.next_delivery_check_at, logs = [], info = console.info;
+  console.info = value => { logs.push(JSON.parse(value)); };
+  globalThis.__inquireTest = async () => { throw new Error("Provider must not be called in preclaim failure"); };
+  try {
+    const db = memoryDb([row]);
+    db.readToken = async (_signal, observe) => {
+      observe("token_not_fresh");
+      return null;
+    };
+    const skipped = await service.refreshReminderDeliveries(db, [row.id], true);
+    assert.equal(skipped.get(row.id).state, "unknown");
+    assert.equal(row.version, version);
+    assert.equal(row.next_delivery_check_at, before);
+    assert.equal(logs.at(-1).step, "token_not_fresh");
+    assert.match(logs.at(-1).trace, /^[0-9a-f]{12}$/);
+
+    const badRead = {
+      from(table) {
+        const q = db.from(table);
+        q.abortSignal = async () => ({ data: null, error: { code: "PGRST201", message: row.customers.phone } });
+        return q;
+      },
+    };
+    const invalid = await service.refreshReminderDeliveries(badRead, [row.id], true);
+    assert.equal(invalid.size, 0);
+    assert.equal(logs.at(-1).step, "read_error");
+    assert.equal(logs.at(-1).code, "PGRST201");
+    assert.equal(JSON.stringify(logs).includes(row.customers.phone), false);
+    assert.equal(row.version, version);
+    assert.equal(row.next_delivery_check_at, before);
+
+    const badClaim = {
+      readToken: () => "synthetic-only",
+      from(table) {
+        const q = db.from(table);
+        const update = q.update;
+        q.update = newValues => {
+          update(newValues);
+          q.maybeSingle = async () => ({ data: null, error: { code: "57014", message: row.msg_id } });
+          return q;
+        };
+        return q;
+      },
+    };
+    const lost = await service.refreshReminderDeliveries(badClaim, [row.id], true);
+    assert.equal(lost.size, 0);
+    assert.equal(logs.at(-1).step, "claim_error");
+    assert.equal(logs.at(-1).code, "57014");
+    assert.equal(JSON.stringify(logs).includes(row.msg_id), false);
+    assert.equal(row.version, version);
+    assert.equal(row.next_delivery_check_at, before);
+  } finally {
+    console.info = info;
+  }
 });

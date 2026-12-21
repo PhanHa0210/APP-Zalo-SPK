@@ -27,14 +27,28 @@ async function readToken(supabase: SupabaseClient) {
   return (data as TokenRow | null) ?? null;
 }
 
-/** Reminder worker only: never reads the refresh token, bootstraps, or rotates OAuth credentials. */
-export async function readFreshZaloAccessToken(supabase: SupabaseClient, signal?: AbortSignal): Promise<string | null> {
+/** Reminder checks never read the refresh token, bootstrap, or rotate OAuth credentials. */
+export async function readFreshZaloAccessToken(
+  supabase: SupabaseClient,
+  signal?: AbortSignal,
+  observe?: (reason: "token_query_error" | "token_missing" | "token_not_fresh", code?: string) => void,
+): Promise<string | null> {
   const query = supabase.from("zalo_tokens")
     .select("access_token, access_expires_at")
     .eq("id", 1);
   const { data, error } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
-  if (error || !data || typeof data.access_token !== "string" || !data.access_token.trim() ||
-      !(Date.parse(data.access_expires_at) - Date.now() > FRESH_MS)) return null;
+  if (error) {
+    observe?.("token_query_error", error.code);
+    return null;
+  }
+  if (!data || typeof data.access_token !== "string" || !data.access_token.trim()) {
+    observe?.("token_missing");
+    return null;
+  }
+  if (!(Date.parse(data.access_expires_at) - Date.now() > FRESH_MS)) {
+    observe?.("token_not_fresh");
+    return null;
+  }
   return data.access_token;
 }
 
@@ -299,16 +313,27 @@ export type DeliveryCheck = {
   tokenExpired: boolean;
 };
 
+export const ZALO_STATUS_TIMEOUT_MS = 10_000;
+export type ZaloStatusDiagnostic = {
+  outcome: "response" | "timeout" | "transport_error" | "http_error" |
+    "invalid_json" | "token_expired" | "provider_error" | "invalid_status";
+  httpStatus?: number;
+  providerError?: number;
+  deliveryStatus?: -1 | 0 | 1;
+};
+
 export async function getMessageStatus(
   accessToken: string,
   messageId: string,
   phone: string,
-  signal = AbortSignal.timeout(10000),
+  signal = AbortSignal.timeout(ZALO_STATUS_TIMEOUT_MS),
   requireHttpOk = false,
+  observe?: (diagnostic: ZaloStatusDiagnostic) => void,
 ): Promise<DeliveryCheck> {
   const url = new URL("https://business.openapi.zalo.me/message/status");
   url.searchParams.set("message_id", messageId);
   url.searchParams.set("phone", phone);
+  const unknown = { state: "unknown", deliveryTime: null, tokenExpired: false } as const;
 
   let response: Response;
   try {
@@ -318,39 +343,58 @@ export async function getMessageStatus(
       ...(requireHttpOk ? { redirect: "error" as const } : {}),
     });
   } catch {
-    return { state: "unknown", deliveryTime: null, tokenExpired: false };
+    observe?.({ outcome: signal.aborted ? "timeout" : "transport_error" });
+    return unknown;
   }
 
-  if (requireHttpOk && !response.ok) return { state: "unknown", deliveryTime: null, tokenExpired: false };
+  const httpStatus = response.status;
+  if (requireHttpOk && !response.ok) {
+    observe?.({ outcome: "http_error", httpStatus });
+    return unknown;
+  }
 
   let payload: {
-    error?: number;
+    error?: number | string;
     data?: { status?: number | string; delivery_time?: string };
   };
   try {
-    payload = await response.json();
+    const body = await response.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      observe?.({ outcome: "invalid_json", httpStatus });
+      return unknown;
+    }
+    payload = body;
   } catch {
-    return { state: "unknown", deliveryTime: null, tokenExpired: false };
+    observe?.({ outcome: signal.aborted ? "timeout" : "invalid_json", httpStatus });
+    return unknown;
   }
 
-  if (TOKEN_ERROR.has(Number(payload.error))) {
-    return { state: "unknown", deliveryTime: null, tokenExpired: true };
+  const code = (typeof payload.error === "number" || typeof payload.error === "string") ? Number(payload.error) : NaN;
+  const providerError = Number.isSafeInteger(code) && Math.abs(code) <= 99_999_999 ? code : undefined;
+  if (TOKEN_ERROR.has(code)) {
+    observe?.({ outcome: "token_expired", httpStatus, providerError });
+    return { ...unknown, tokenExpired: true };
   }
   if (payload.error !== 0) {
-    return { state: "unknown", deliveryTime: null, tokenExpired: false };
+    observe?.({ outcome: "provider_error", httpStatus, providerError });
+    return unknown;
   }
 
   const status = payload.data?.status;
   if (status === 1 || status === "1") {
-    return {
-      state: "delivered",
-      deliveryTime: payload.data?.delivery_time ?? null,
-      tokenExpired: false,
-    };
+    observe?.({ outcome: "response", httpStatus, providerError, deliveryStatus: 1 });
+    return { state: "delivered", deliveryTime: payload.data?.delivery_time ?? null, tokenExpired: false };
   }
-  if (status === 0 || status === "0") return { state: "pending", deliveryTime: null, tokenExpired: false };
-  if (status === -1 || status === "-1") return { state: "missing", deliveryTime: null, tokenExpired: false };
-  return { state: "unknown", deliveryTime: null, tokenExpired: false };
+  if (status === 0 || status === "0") {
+    observe?.({ outcome: "response", httpStatus, providerError, deliveryStatus: 0 });
+    return { state: "pending", deliveryTime: null, tokenExpired: false };
+  }
+  if (status === -1 || status === "-1") {
+    observe?.({ outcome: "response", httpStatus, providerError, deliveryStatus: -1 });
+    return { state: "missing", deliveryTime: null, tokenExpired: false };
+  }
+  observe?.({ outcome: "invalid_status", httpStatus, providerError });
+  return unknown;
 }
 
 export async function getMessageStatuses(messages: readonly { phone: string; msgId: string | null }[]) {
