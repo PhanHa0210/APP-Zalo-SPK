@@ -10,7 +10,7 @@ import { assertPin } from "@/lib/validators";
 export type ReminderStatus = "pending" | "processing" | "accepted" | "delivered" | "failed" | "unknown" | "canceled";
 type ReminderRow = {
   id: string; version: number; customer_name: string; customer_code: string; phone: string;
-  visit_date: string; send_at: string; sent_at: string | null; status: ReminderStatus; error_message: string | null;
+  visit_date: string; send_at: string; sent_at: string | null; status: ReminderStatus; error_message: string | null; deliveryCheck?: "pending" | "unknown";
 };
 
 export class ReminderConflict extends Error {
@@ -56,6 +56,7 @@ function toItem(row: ReminderRow) {
     id: row.id, version: row.version, customerName: publicCustomerName(row.customer_name), customerCode: row.customer_code,
     phone: row.phone, visitDate: row.visit_date, sendAt: row.send_at, sentAt: row.sent_at,
     status: row.status, errorMessage: row.error_message,
+    ...(row.deliveryCheck ? { deliveryCheck: row.deliveryCheck } : {}),
   };
 }
 
@@ -101,9 +102,17 @@ export async function listReminders(body: Record<string, unknown>) {
   const rows = (selected.data ?? []) as ReminderRow[];
   const needsDeliveryCheck = body.refreshDelivery === true || (day?.isToday && body.checkDelivery === true);
   if (day && needsDeliveryCheck && process.env.VERCEL_ENV === "production") {
-    const delivered = await refreshReminderDeliveries(supabase,
+    const observations = await refreshReminderDeliveries(supabase,
       rows.slice(0, 200).filter(row => row.status === "accepted").map(row => row.id));
-    for (const row of rows) if (delivered.has(row.id)) row.status = "delivered";
+    for (const row of rows) {
+      const check = observations.get(row.id);
+      if (check?.state === "delivered") {
+        row.status = "delivered";
+        row.version = check.version;
+      } else if (check) {
+        row.deliveryCheck = check.state;
+      }
+    }
   }
 
   const exceptions = (exceptionRows?.data ?? []) as ReminderRow[];

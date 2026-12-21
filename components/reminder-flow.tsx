@@ -24,6 +24,7 @@ type Status = "pending" | "processing" | "accepted" | "delivered" | "failed" | "
 type Reminder = {
   id: string; version: number; customerName: string; customerCode: string; phone: string;
   visitDate: string; sendAt: string; sentAt: string | null; status: Status; errorMessage?: string | null;
+  deliveryCheck?: "pending" | "unknown";
 };
 type MorningQueue = {
   dueRemaining: number | null; legacyPending: number | null; pastPending: number | null; reason: string | null; afterWindow: boolean;
@@ -38,11 +39,11 @@ const MORNING_STOP_LABELS: Record<string, string> = {
 };
 
 const EXCEPTION_STATUS = new Set<Status>(["processing", "failed", "unknown"]);
-const LIST_TIMEOUT_MS = 9_000;
+const LIST_TIMEOUT_MS = 12_000;
 const LIST_PENDING_POLL_MS = 15_000;
 const LIST_IDLE_POLL_MS = 30_000;
-const LIST_HISTORY_POLL_MS = 25_000;
-const DELIVERY_CHECK_INTERVAL_MS = 60_000;
+const LIST_HISTORY_POLL_MS = 30_000;
+const LIST_TODAY_DELIVERY_POLL_MS = 15_000;
 const LIST_RETRY_MS = [5_000, 15_000, 30_000, 60_000] as const;
 const DATE_TIME = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
@@ -69,10 +70,13 @@ function offsetDate(days: string, now = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
-function statusInfo(status: Status) {
+function statusInfo(status: Status, deliveryCheck?: Reminder["deliveryCheck"]) {
   switch (status) {
     case "delivered": return MESSAGE_STATUS.delivered;
-    case "accepted": return { ...MESSAGE_STATUS.pending, label: "Zalo đã tiếp nhận", note: "Chưa có xác nhận giao tới máy." };
+    case "accepted":
+      if (deliveryCheck === "pending") return MESSAGE_STATUS.pending;
+      if (deliveryCheck === "unknown") return { ...MESSAGE_STATUS.unknown, note: "Tin đã có mã tiếp nhận. Chưa xác nhận tới máy." };
+      return { ...MESSAGE_STATUS.pending, label: "Zalo đã tiếp nhận", note: "Chưa có xác nhận giao tới máy." };
     case "processing": return { label: "Đang xử lý", chip: MESSAGE_STATUS.unknown.chip };
     case "failed": return MESSAGE_STATUS.failed;
     case "unknown": return { label: "Chưa rõ đã gửi", chip: MESSAGE_STATUS.unknown.chip };
@@ -88,7 +92,7 @@ function ReminderTime({ stamp }: { stamp: string | null }) {
 function ReminderStatus({ item, pending }: { item: Reminder; pending: boolean }) {
   return (
     <>
-      <MessageStatusBadge status={statusInfo(item.status)} error={item.errorMessage} />
+      <MessageStatusBadge status={statusInfo(item.status, item.deliveryCheck)} error={item.errorMessage} />
       {pending && morningReminderPlanningEnabled() && isReminderAtHour(item.sendAt, LEGACY_REMINDER_HOUR)
         ? <span className="mt-1 block text-[11px] text-muted-foreground">Lịch tối cũ · không tự gửi</span> : null}
     </>
@@ -111,6 +115,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
   const [list, setList] = useState<ReminderList | null>(null);
   const [refresh, setRefresh] = useState(0);
   const deliveryRefreshRequested = useRef(false);
+  const listScope = useRef<string | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [listError, setListError] = useState("");
@@ -151,12 +156,15 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
     let failures = 0;
     let hasPending = true;
     let hasAccepted = false;
-    let nextDeliveryCheck = 0;
     let refreshDelivery = view === "today" && deliveryRefreshRequested.current;
     deliveryRefreshRequested.current = false;
+    const scope = view === "today" ? `sent:${selectedHistory}` : `pending:${pendingDate}:${query.trim()}`;
     setLoadingList(true);
-    setList(null);
-    setCheckedAt(null);
+    if (listScope.current !== scope) {
+      listScope.current = scope;
+      setList(null);
+      setCheckedAt(null);
+    }
     setListError("");
 
     function schedule(delay: number) {
@@ -170,8 +178,7 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
       activeRequest = request;
       lastStarted = Date.now();
       const operatorCheck = refreshDelivery;
-      const automaticCheck = !operatorCheck && view === "today" && isToday && hasAccepted && lastStarted >= nextDeliveryCheck;
-      if (operatorCheck || automaticCheck) nextDeliveryCheck = lastStarted + DELIVERY_CHECK_INTERVAL_MS;
+      const automaticCheck = view === "today" && isToday;
       refreshDelivery = false;
       const timeout = window.setTimeout(() => request.abort(), LIST_TIMEOUT_MS);
       try {
@@ -183,7 +190,18 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
         failures = 0;
         hasPending = result.items.some((item) => item.status === "pending");
         hasAccepted = result.items.some((item) => item.status === "accepted");
-        setList(result);
+        setList(previous => {
+          if (view !== "today" || !previous || previous.date !== result.date) return result;
+          const previousItems = new Map(previous.items.map(item => [item.id, item]));
+          return { ...result, items: result.items.map(item => {
+            const prior = previousItems.get(item.id);
+            if (!prior || prior.sentAt !== item.sentAt || item.status !== "accepted") return item;
+            // A stale read from another replica/request cannot undo a saved delivery confirmation.
+            if (prior.status === "delivered") return prior;
+            if (!item.deliveryCheck && prior.deliveryCheck) return { ...item, deliveryCheck: prior.deliveryCheck };
+            return item;
+          }) };
+        });
         setCheckedAt(new Date().toISOString());
         setListError("");
       } catch (error) {
@@ -200,7 +218,8 @@ export function ReminderFlow({ initialCustomer, onComposingChange }: {
           setLoadingList(false);
           const delay = failures
             ? LIST_RETRY_MS[Math.min(failures - 1, LIST_RETRY_MS.length - 1)]
-            : view === "today" ? LIST_HISTORY_POLL_MS : hasPending ? LIST_PENDING_POLL_MS : LIST_IDLE_POLL_MS;
+            : view === "today" ? (isToday && hasAccepted ? LIST_TODAY_DELIVERY_POLL_MS : LIST_HISTORY_POLL_MS)
+              : hasPending ? LIST_PENDING_POLL_MS : LIST_IDLE_POLL_MS;
           const followUp = checkOnReturn && !document.hidden;
           checkOnReturn = false;
           schedule(followUp ? 0 : delay);
