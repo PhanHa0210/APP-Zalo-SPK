@@ -12,3 +12,8 @@ export function toNoticeDate(inputValue: string) {
   if (!year || !month || !day) return "";
   return `${day}/${month}/${year}`;
 }
+
+/** Date printed on a message sent today, using Vietnam time (not the device's locale). */
+export function todayNoticeDate(now = new Date()) {
+  return toNoticeDate(todayInputValue(now));
+}

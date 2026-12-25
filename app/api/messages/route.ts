@@ -3,7 +3,7 @@ import { jsonError, readJson } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
 import { formatReminderNoticeDate, REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
 import { getSupabase } from "@/lib/supabase";
-import { getTemplate, previewConsultation } from "@/lib/templates";
+import { getTemplate, POSTPARTUM_CONTRACEPTION_TEMPLATE_ID, previewConsultation } from "@/lib/templates";
 import { assertPin } from "@/lib/validators";
 import { getMessageStatuses, type DeliveryCheck } from "@/lib/zalo";
 
@@ -175,7 +175,9 @@ export async function POST(request: Request) {
         noticeDate: row.notice_date || noticeDateFromSend(row.created_at),
         ...previewConsultation(row.template_id, row.consultation_type),
       };
-      const canPreview = Boolean(template && preview.customerName);
+      const hasPostpartumDetails = row.template_id !== POSTPARTUM_CONTRACEPTION_TEMPLATE_ID
+        || Boolean(row.notice_date && row.consultation_type?.trim());
+      const canPreview = Boolean(template && preview.customerName && hasPostpartumDetails);
       const base = {
         id: row.id,
         templateId: row.template_id,

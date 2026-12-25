@@ -1,4 +1,4 @@
-export type TemplateId = "662162" | "662160" | "662159" | "663420" | "664608" | "664606" | "664601" | "665045" | "665926"
+export type TemplateId = "662162" | "662160" | "662159" | "663420" | "664608" | "664606" | "664601" | "665045" | "665926" | "686375"
   | (typeof RULES_XN_TEMPLATE_IDS)[keyof typeof RULES_XN_TEMPLATE_IDS];
 
 export type TemplateFieldKey = "customer_code" | "notice_date" | "guidance_topic";
@@ -23,6 +23,15 @@ export const RULES_XN_TITLE = "Xác nhận quy định + xét nghiệm";
 
 export function isRulesLabTemplate(id: string) {
   return Object.values(RULES_XN_TEMPLATE_IDS).some((templateId) => templateId === id);
+}
+
+export const POSTPARTUM_CONTRACEPTION_TEMPLATE_ID = "686375" satisfies TemplateId;
+export const POSTPARTUM_DEFAULT_DOCTOR = "Nguyễn Trọng Hùng";
+export const POSTPARTUM_DOCTORS = [POSTPARTUM_DEFAULT_DOCTOR] as const;
+export const POSTPARTUM_DATE_CHANGED_MESSAGE = "Đã sang ngày mới. Bấm xem trước lại để kiểm tra ngày gửi.";
+
+export function isPostpartumDoctorName(value: unknown): value is (typeof POSTPARTUM_DOCTORS)[number] {
+  return POSTPARTUM_DOCTORS.some((doctor) => doctor === value);
 }
 
 export const GUIDANCE_TEMPLATE_ID = "665926" satisfies TemplateId;
@@ -197,6 +206,24 @@ export const TEMPLATES: Template[] = [
     ],
     closing: "Trân trọng cảm ơn quý khách.",
   },
+  {
+    id: POSTPARTUM_CONTRACEPTION_TEMPLATE_ID,
+    title: "Tư vấn tránh thai sau sinh",
+    purpose: "Chăm sóc khách hàng sau thăm khám",
+    dateLabel: "Ngày gửi",
+    needsConsultation: false,
+    paragraphs: [
+      "Xin chào {customer_name},",
+      "Lưu ý sau thăm khám: Chưa có kinh trở lại sau sinh vẫn có thể mang thai.",
+      "Nếu chưa có kế hoạch sinh thêm, hãy chủ động lựa chọn biện pháp tránh thai phù hợp.",
+      "Quý khách có thể trao đổi với Bác Sĩ {Doctor_Name} để được khám và tư vấn.",
+    ],
+    fields: [
+      { label: "Mã khách hàng", key: "customer_code" },
+      { label: "Ngày gửi", key: "notice_date" },
+    ],
+    closing: "Trân trọng cảm ơn quý khách.",
+  },
 ];
 
 export type PreviewValues = {
@@ -205,6 +232,7 @@ export type PreviewValues = {
   noticeDate: string;
   consultationType?: string;
   guidanceTopic?: string;
+  doctorName?: string;
   labLines?: string[];
 };
 
@@ -225,7 +253,7 @@ export function isConsultationSendLocked(id: string) {
 }
 
 export function sendableTemplates() {
-  return ["662162", XN_TEMPLATE_IDS[1], GUIDANCE_TEMPLATE_ID, RULES_XN_TEMPLATE_IDS[1]]
+  return ["662162", XN_TEMPLATE_IDS[1], GUIDANCE_TEMPLATE_ID, RULES_XN_TEMPLATE_IDS[1], POSTPARTUM_CONTRACEPTION_TEMPLATE_ID]
     .map(getTemplate)
     .filter((template) => template !== null);
 }
@@ -240,10 +268,14 @@ export function fill(text: string, values: PreviewValues) {
   return text
     .replaceAll("{customer_name}", publicCustomerName(values.customerName))
     .replaceAll("{consultation_type}", values.consultationType ?? "")
-    .replaceAll("{guidance_topic}", values.guidanceTopic ?? "");
+    .replaceAll("{guidance_topic}", values.guidanceTopic ?? "")
+    .replaceAll("{Doctor_Name}", () => values.doctorName ?? POSTPARTUM_DEFAULT_DOCTOR);
 }
 
 export function previewConsultation(templateId: string, stored: string | null | undefined) {
+  if (templateId === POSTPARTUM_CONTRACEPTION_TEMPLATE_ID) {
+    return { doctorName: stored?.trim() || undefined };
+  }
   if (templateId === GUIDANCE_TEMPLATE_ID) {
     return {
       consultationType: GUIDANCE_CONSULTATION_TYPE,
@@ -286,6 +318,8 @@ export function templateData(template: Template, values: PreviewValues) {
   } else if (template.id === GUIDANCE_TEMPLATE_ID) {
     data.consultation_type = GUIDANCE_CONSULTATION_TYPE;
     data.guidance_topic = values.guidanceTopic?.trim() ?? "";
+  } else if (template.id === POSTPARTUM_CONTRACEPTION_TEMPLATE_ID) {
+    data.Doctor_Name = values.doctorName ?? POSTPARTUM_DEFAULT_DOCTOR;
   } else if (template.needsConsultation) {
     data.consultation_type = values.consultationType ?? "";
   }

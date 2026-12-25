@@ -1,5 +1,6 @@
 import { spendMessageFee, readBalance } from "@/lib/balance";
 import { findCustomer, toCustomer } from "@/lib/customers";
+import { todayNoticeDate } from "@/lib/date";
 import { AppError, jsonError, readJson, requireText } from "@/lib/http";
 import { requirePhone } from "@/lib/input";
 import { getSupabase } from "@/lib/supabase";
@@ -19,6 +20,10 @@ import {
   normalizeLabLines,
   orderedLabTests,
   PLAIN_LAB_TEMPLATE_ID,
+  POSTPARTUM_CONTRACEPTION_TEMPLATE_ID,
+  POSTPARTUM_DEFAULT_DOCTOR,
+  POSTPARTUM_DATE_CHANGED_MESSAGE,
+  isPostpartumDoctorName,
   templateData,
   type LabTestKey,
 } from "@/lib/templates";
@@ -98,6 +103,26 @@ function requireLabKeys(value: unknown): LabTestKey[] {
   return keys;
 }
 
+class PostpartumDateChanged extends AppError {
+  constructor() {
+    super(POSTPARTUM_DATE_CHANGED_MESSAGE, "VALIDATION", 409);
+  }
+}
+
+function requirePostpartumDate(previewDate: unknown) {
+  const current = todayNoticeDate();
+  if (previewDate !== current) throw new PostpartumDateChanged();
+  return current;
+}
+
+function requirePostpartumDoctor(value: unknown) {
+  const doctor = value === undefined ? POSTPARTUM_DEFAULT_DOCTOR : value;
+  if (!isPostpartumDoctorName(doctor)) {
+    throw new AppError("Chọn bác sĩ trong danh sách", "VALIDATION", 400);
+  }
+  return doctor;
+}
+
 export async function POST(request: Request) {
   let context: {
     customerId: string;
@@ -123,7 +148,12 @@ export async function POST(request: Request) {
     const guidanceTopic = requested.id === GUIDANCE_TEMPLATE_ID
       ? assertLabel(requireText(body.guidanceTopic, "Chọn hoặc nhập nội dung hướng dẫn"), "Nội dung hướng dẫn")
       : undefined;
-    const noticeDate = assertNoticeDate(requireText(body.noticeDate, "Chọn ngày"));
+    const postpartum = requested.id === POSTPARTUM_CONTRACEPTION_TEMPLATE_ID;
+    const doctorName = postpartum ? requirePostpartumDoctor(body.doctorName) : undefined;
+    // The client echoes the displayed date, but only the server chooses today's date.
+    const noticeDate = postpartum
+      ? requirePostpartumDate(body.noticeDate)
+      : assertNoticeDate(requireText(body.noticeDate, "Chọn ngày"));
     const lab = isLabTemplate(requested.id);
     const combined = isRulesLabTemplate(requested.id);
     if (combined && body.plainLab === true) {
@@ -152,8 +182,8 @@ export async function POST(request: Request) {
     if (isConsultationSendLocked(template.id)) {
       throw new AppError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.", "VALIDATION", 400);
     }
-    // Cột consultation_type lưu nội dung biến đổi để dựng lại bản xem trước.
-    const consultationType = isLabTemplate(template.id) ? labLines.join("\n") : guidanceTopic ?? null;
+    // Cột này lưu thông số riêng theo mẫu để Tra cứu có thể dựng lại chính nội dung đã gửi.
+    const consultationType = isLabTemplate(template.id) ? labLines.join("\n") : guidanceTopic ?? doctorName ?? null;
 
     const supabase = getSupabase();
     const customer = await findCustomer(supabase, phone);
@@ -166,6 +196,7 @@ export async function POST(request: Request) {
       customerCode: customer.customer_code,
       noticeDate,
       guidanceTopic,
+      doctorName,
       labLines,
     };
     const data = templateData(template, values);
@@ -187,14 +218,19 @@ export async function POST(request: Request) {
       noticeDate,
       consultationType: consultationType ?? null,
     };
-    const sendOnce = async (force: boolean) =>
-      sendTemplate({
-        accessToken: await getAccessToken(force),
+    const sendOnce = async (force: boolean) => {
+      if (postpartum) requirePostpartumDate(noticeDate);
+      const accessToken = await getAccessToken(force);
+      // Customer lookup or token retrieval could straddle midnight. Never submit a stale preview.
+      if (postpartum) requirePostpartumDate(noticeDate);
+      return sendTemplate({
+        accessToken,
         phone,
         templateId: template.id,
         templateData: data,
         trackingId: tracking,
       });
+    };
 
     let result;
     try {
@@ -221,7 +257,7 @@ export async function POST(request: Request) {
       customer: toCustomer(customer),
     });
   } catch (error) {
-    if (context) {
+    if (context && !(error instanceof PostpartumDateChanged)) {
       const message = error instanceof AppError ? error.message : "Có lỗi khi gửi tin";
       await logMessage({ ...context, msgId: null, status: "failed", errorMessage: message });
     }

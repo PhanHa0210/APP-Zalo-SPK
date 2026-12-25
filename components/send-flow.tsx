@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, ClipboardCheck, FlaskConical, ListChecks, Search, Send, X } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Search, Send, X } from "lucide-react";
 import { post, type ApiError } from "@/components/api";
+import { AppUpdateNotice } from "@/components/app-update-notice";
 import { ClinicHeader } from "@/components/clinic-header";
 import { DailyMessageList } from "@/components/daily-messages";
 import { CustomerCard, type Customer } from "@/components/customer-card";
 import { MessagePreview, ReminderMessagePreview } from "@/components/message-preview";
+import { TemplateChoiceGrid } from "@/components/template-choice-grid";
 import { MoneyAmount } from "@/components/money-amount";
 import { ReminderFlow } from "@/components/reminder-flow";
 import { MESSAGE_STATUS, type MessageState } from "@/components/message-status";
@@ -16,15 +18,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PRIMARY_TAB, PRIMARY_TAB_FRAME } from "@/components/ui/tabs";
-import { todayInputValue, toNoticeDate } from "@/lib/date";
+import { todayInputValue, todayNoticeDate, toNoticeDate } from "@/lib/date";
 import { REMINDER_TEMPLATE_ID } from "@/lib/reminder-date";
 import { canAffordMessage, formatVnd, isLowBalance, MESSAGE_PRICE_VND } from "@/lib/money";
 import { displayPhone, normalizePhone } from "@/lib/phone";
-import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, isRulesLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, sendableTemplates, type LabTestKey, type TemplateId } from "@/lib/templates";
+import { getTemplate, GUIDANCE_CONSULTATION_TYPE, GUIDANCE_PENDING_MESSAGE, GUIDANCE_TEMPLATE_ID, GUIDANCE_TOPICS, isConsultationSendLocked, isGuidanceSendLocked, isLabTemplate, isRulesLabTemplate, LAB_CONSULTATION_TYPE, LAB_LINE_LIMIT, LAB_TESTS, emptyLabLines, labPendingMessage, labTemplateId, normalizeLabLines, orderedLabTests, PLAIN_LAB_TEMPLATE_ID, POSTPARTUM_CONTRACEPTION_TEMPLATE_ID, POSTPARTUM_DEFAULT_DOCTOR, POSTPARTUM_DATE_CHANGED_MESSAGE, POSTPARTUM_DOCTORS, isPostpartumDoctorName, type LabTestKey, type TemplateId } from "@/lib/templates";
 
-const TEMPLATE_CHOICE_CARD =
-  "group h-14 w-full justify-start gap-3 whitespace-nowrap border border-border bg-card px-3 text-left " +
-  "text-base font-semibold shadow-sm hover:border-primary hover:bg-brand-soft active:bg-brand-hover";
 const DESKTOP_QUERY = "(min-width: 64rem)";
 const SEND_NOTIFICATION_MS = 4000;
 const DETAIL_CHOICE = "min-h-control-md rounded-control border px-3 py-2 text-base font-semibold leading-snug touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
@@ -60,6 +59,7 @@ type HistoryItem = {
     noticeDate: string;
     consultationType?: string;
     guidanceTopic?: string;
+    doctorName?: string;
     labLines?: string[];
     reminder?: true;
   } | null;
@@ -81,6 +81,8 @@ export function SendFlow() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [existed, setExisted] = useState(false);
   const [noticeDate, setNoticeDate] = useState("");
+  const [doctorName, setDoctorName] = useState<string>(POSTPARTUM_DEFAULT_DOCTOR);
+  const [postpartumPreviewDate, setPostpartumPreviewDate] = useState("");
   const [guidanceTopic, setGuidanceTopic] = useState("");
   const [customGuidanceTopic, setCustomGuidanceTopic] = useState("");
   const [customGuidanceOpen, setCustomGuidanceOpen] = useState(false);
@@ -94,10 +96,16 @@ export function SendFlow() {
   const [recentRecipient, setRecentRecipient] = useState<Customer | null>(null);
   const [sendRevision, setSendRevision] = useState(0);
   const [noZaloPhone, setNoZaloPhone] = useState("");
+  const [lookupActive, setLookupActive] = useState(false);
+
+  const updateIdle = !reminders && (area === "home" || (area === "send" && step === "phone"))
+    && !phone.trim() && !name.trim() && !customer && !loading && !sendNotification && !noZaloPhone && !lookupActive;
 
   const selected = templateId ? getTemplate(templateId) : null;
   const template = selected;
   const guidance = selected?.id === GUIDANCE_TEMPLATE_ID;
+  const postpartum = selected?.id === POSTPARTUM_CONTRACEPTION_TEMPLATE_ID;
+  const doctorValue = doctorName;
   const guidanceValue = (customGuidanceTopic.trim() || guidanceTopic).replace(/\s+/g, " ").trim();
   const usingCustomGuidance = customGuidanceTopic.trim().length > 0;
   const lab = selected ? isLabTemplate(selected.id) : false;
@@ -259,8 +267,12 @@ export function SendFlow() {
   function openConfirm(event: FormEvent) {
     event.preventDefault();
     setError("");
-    if (!toNoticeDate(noticeDate)) {
+    if (!postpartum && !toNoticeDate(noticeDate)) {
       setError("Chọn ngày");
+      return;
+    }
+    if (postpartum && !isPostpartumDoctorName(doctorValue)) {
+      setError("Chọn bác sĩ trong danh sách");
       return;
     }
     if (guidance && (!guidanceValue || guidanceValue.length > 30)) {
@@ -275,11 +287,17 @@ export function SendFlow() {
       setError("Mẫu xác nhận tư vấn xét nghiệm đang tạm khóa.");
       return;
     }
+    if (postpartum) setPostpartumPreviewDate(todayNoticeDate());
     setStep("confirm");
   }
 
   async function send() {
     if (!template || !customer) return;
+    if (postpartum && postpartumPreviewDate !== todayNoticeDate()) {
+      setError(POSTPARTUM_DATE_CHANGED_MESSAGE);
+      setStep("details");
+      return;
+    }
     if (pendingGuidanceMessage) {
       setError(pendingGuidanceMessage);
       return;
@@ -303,7 +321,7 @@ export function SendFlow() {
         pin,
         phone,
         templateId: template.id,
-        noticeDate: toNoticeDate(noticeDate),
+        noticeDate: postpartum ? postpartumPreviewDate : toNoticeDate(noticeDate),
         labTests:
           lab && !plainLab && !usingCustom
             ? orderedLabTests(labKeys).map((item) => item.key)
@@ -311,12 +329,16 @@ export function SendFlow() {
         customLines: lab && !plainLab && usingCustom ? typedLines : undefined,
         plainLab: lab ? plainLab : undefined,
         guidanceTopic: guidance ? guidanceValue : undefined,
+        doctorName: postpartum ? doctorValue : undefined,
       });
       if (typeof payload.balanceVnd === "number") setBalance(payload.balanceVnd);
       setRecentRecipient(payload.customer);
       setSendNotification({ msgId: payload.msgId, customer: payload.customer });
       resetSendForm();
     } catch (caught) {
+      if (postpartum && caught instanceof Error && caught.message === POSTPARTUM_DATE_CHANGED_MESSAGE) {
+        setStep("details");
+      }
       fail(caught);
     } finally {
       setLoading(false);
@@ -360,9 +382,10 @@ export function SendFlow() {
   const previewValues = {
     customerName: customer?.name ?? "",
     customerCode: customer?.customerCode ?? "",
-    noticeDate: toNoticeDate(noticeDate),
+    noticeDate: postpartum ? postpartumPreviewDate : toNoticeDate(noticeDate),
     consultationType: guidance ? GUIDANCE_CONSULTATION_TYPE : lab ? LAB_CONSULTATION_TYPE : "",
     guidanceTopic: guidance ? guidanceValue : undefined,
+    doctorName: postpartum ? doctorValue : undefined,
     labLines: lab && !plainLab ? labLines : undefined,
   };
 
@@ -511,49 +534,16 @@ export function SendFlow() {
           <Button type="button" variant="outline" size="sm" className="w-full border-border" onClick={() => openReminders(customer)}>
             <CalendarDays className="size-4" aria-hidden="true" /> Nhắc tái khám
           </Button>
-          <section aria-labelledby="send-template-heading" className="space-y-2.5">
-            <h2 id="send-template-heading" className="px-0.5 pt-1 text-sm font-semibold tracking-wide">
-              CHỌN MỤC TIN NHẮN CẦN GỬI
-            </h2>
-            <ul className="space-y-2">
-              {sendableTemplates().map((item) => {
-                const locked = isConsultationSendLocked(item.id);
-                const combined = isRulesLabTemplate(item.id);
-                const Icon = combined ? ListChecks : isLabTemplate(item.id) ? FlaskConical :
-                  item.id === GUIDANCE_TEMPLATE_ID ? BookOpen : ClipboardCheck;
-                const label = combined ? "Quy định + XN" : isLabTemplate(item.id) ? "Xét nghiệm" :
-                  item.id === GUIDANCE_TEMPLATE_ID ? "Hướng dẫn" : "Quy định";
-
-                return (
-                  <li key={item.id}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={locked}
-                      className={TEMPLATE_CHOICE_CARD}
-                      onClick={() => {
-                        setTemplateId(item.id);
-                        clearGuidance();
-                        setLabKeys([]);
-                        setPlainLab(false);
-                        clearCustom();
-                        setError("");
-                        setStep("details");
-                      }}
-                    >
-                      <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${
-                        combined ? "bg-brand-soft text-brand-ink" : "bg-secondary text-secondary-foreground"
-                      }`}>
-                        <Icon className="size-5" aria-hidden="true" />
-                      </span>
-                      <span className="min-w-0 flex-1">{label}</span>
-                      {locked ? null : <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-brand-ink" aria-hidden="true" />}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <TemplateChoiceGrid onChoose={(id) => {
+            setTemplateId(id);
+            setDoctorName(POSTPARTUM_DEFAULT_DOCTOR);
+            clearGuidance();
+            setLabKeys([]);
+            setPlainLab(false);
+            clearCustom();
+            setError("");
+            setStep("details");
+          }} />
         </section>
       ) : null}
 
@@ -568,14 +558,27 @@ export function SendFlow() {
             }}
           />
           <CustomerCard customer={customer} onUpdated={setCustomer} />
-          <Field label={selected.dateLabel} htmlFor="notice-date">
-            <Input
-              id="notice-date"
-              type="date"
-              value={noticeDate}
-              onChange={(event) => setNoticeDate(event.target.value)}
-            />
-          </Field>
+          {postpartum ? (
+            <Field label="Chọn bác sĩ" htmlFor="postpartum-doctor-name">
+              <select
+                id="postpartum-doctor-name"
+                className="h-control-md w-full rounded-control border border-input bg-card px-3 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                value={doctorName}
+                onChange={(event) => setDoctorName(event.target.value)}
+              >
+                {POSTPARTUM_DOCTORS.map((doctor) => <option key={doctor} value={doctor}>{doctor}</option>)}
+              </select>
+            </Field>
+          ) : (
+            <Field label={selected.dateLabel} htmlFor="notice-date">
+              <Input
+                id="notice-date"
+                type="date"
+                value={noticeDate}
+                onChange={(event) => setNoticeDate(event.target.value)}
+              />
+            </Field>
+          )}
           {guidance ? (
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium">Chọn nội dung hướng dẫn</legend>
@@ -833,6 +836,7 @@ export function SendFlow() {
               onClick={() => openReminders()}><CalendarDays className="size-icon" aria-hidden="true" /> Nhắc lịch</Button>
           </div>
         </nav>
+        <AppUpdateNotice idle={updateIdle} />
       </div>
       {desktop && !reminders ? <DailyMessageList sendRevision={sendRevision} /> : null}
       {reminders ? <div className={reminderComposing ? "min-w-0 lg:col-span-full lg:row-start-2" : "min-w-0 lg:col-start-1 lg:row-start-2"}>
@@ -842,7 +846,7 @@ export function SendFlow() {
         <aside className={`hidden w-full min-w-0 max-w-60 self-start lg:sticky lg:top-[max(1.25rem,env(safe-area-inset-top))] lg:row-start-2 lg:block ${reminders ? "lg:col-start-2" : "lg:col-start-3"}`}>
           <div className="space-y-3">
             <BalanceBar balance={balance} desktop />
-            <MessageLookup desktop onCustomerUpdated={syncCustomer} />
+            <MessageLookup desktop onCustomerUpdated={syncCustomer} onActivityChange={setLookupActive} />
           </div>
         </aside>
       ) : !reminders && !desktop ? <BalanceBar balance={balance} /> : null}
@@ -995,10 +999,11 @@ function readablePhone(phone: string) {
   return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
 }
 
-function MessageLookup({ desktop = false, onBack, onCustomerUpdated }: {
+function MessageLookup({ desktop = false, onBack, onCustomerUpdated, onActivityChange }: {
   desktop?: boolean;
   onBack?: () => void;
   onCustomerUpdated: (customer: Customer) => void;
+  onActivityChange?: (active: boolean) => void;
 }) {
   const { pin, logout } = useSession();
   const [phone, setPhone] = useState("");
@@ -1012,6 +1017,11 @@ function MessageLookup({ desktop = false, onBack, onCustomerUpdated }: {
   const [revision, setRevision] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const showResults = Boolean(searchedPhone);
+
+  useEffect(() => {
+    onActivityChange?.(Boolean(phone.trim() || searchedPhone || loading));
+  }, [phone, searchedPhone, loading, onActivityChange]);
+  useEffect(() => () => onActivityChange?.(false), [onActivityChange]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

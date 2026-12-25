@@ -1,0 +1,23 @@
+.attention {
+  animation:
+    update-enter 180ms ease-out both,
+    update-attention 750ms ease-in-out 180ms 3;
+}
+
+@keyframes update-enter {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes update-attention {
+  0%, 100% { box-shadow: var(--ui-shadow-float); }
+  45% {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--brand) 23%, transparent),
+      var(--ui-shadow-float);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attention { animation: none; }
+}
